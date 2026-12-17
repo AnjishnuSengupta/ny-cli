@@ -382,6 +382,13 @@ sys.exit(os.waitstatus_to_exitcode(status))
         TERM: 'xterm-256color',
         NO_COLOR: '1',
       };
+      // Ink 5 uses `is-in-ci` and suppresses live frame renders whenever CI env vars are set
+      delete env.CI;
+      delete env.CONTINUOUS_INTEGRATION;
+      delete env.GITHUB_ACTIONS;
+      for (const k of Object.keys(env)) {
+        if (k.startsWith('CI_')) delete env[k];
+      }
       const res = await runPty(['-c', pyScript, String(cols), String(rows), bundle, doSearch], env);
       const plainOut = res.stdout.replace(/\x1b_[^\x1b]*\x1b\\/g, '').replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
       assert.equal(res.status, 0, `${label} PTY exited with ${res.status}: ${res.stderr}`);
