@@ -19,7 +19,7 @@
     "cli": "bun cli-terminal.tsx",
     "cli:fallback": "node cli-terminal-fallback.mjs",
     "build:fallback": "node scripts/build-bundle.mjs",
-    "postinstall": "echo '\\nRun ny-cli to start watching anime!\\n'"
+    "postinstall": "node -e \"console.log('\\nRun ny-cli to start watching anime!\\n')\""
   },
   "keywords": [
     "anime",

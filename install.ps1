@@ -152,6 +152,18 @@ if ($target -eq "latest" -and (Test-Path ".\package.json")) {
     $pkgSpec = "@anjishnusengupta/ny-cli@$target"
 }
 
+if ($pkgSpec -eq "@anjishnusengupta/ny-cli@latest") {
+    try {
+        $npmVerStr = (& npm view @anjishnusengupta/ny-cli version 2>$null | Out-String).Trim()
+        $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/AnjishnuSengupta/ny-cli/releases/latest" -TimeoutSec 5 -ErrorAction Stop
+        $ghTag = ($rel.tag_name -replace '^v', '')
+        $tgzAsset = $rel.assets | Where-Object { $_.name -like "*.tgz" } | Select-Object -First 1
+        if ($ghTag -and $tgzAsset -and (-not $npmVerStr -or ([version]$ghTag -gt [version]$npmVerStr))) {
+            $pkgSpec = $tgzAsset.browser_download_url
+        }
+    } catch {}
+}
+
 Write-Host "`nInstalling ny-cli ($pkgSpec) via npm..." -ForegroundColor Cyan
 & npm install -g --no-fund --no-audit "$pkgSpec"
 

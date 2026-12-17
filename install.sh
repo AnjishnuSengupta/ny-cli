@@ -34,6 +34,42 @@ printf "\n"
 TARGET="${1:-latest}"
 
 # Determine npm package specifier
+resolve_latest_pkg_spec() {
+    npm_ver="$(npm view @anjishnusengupta/ny-cli version 2>/dev/null || true)"
+    gh_json=""
+    if command -v curl >/dev/null 2>&1; then
+        gh_json="$(curl -fsSL --max-time 4 "https://api.github.com/repos/AnjishnuSengupta/ny-cli/releases/latest" 2>/dev/null || true)"
+    elif command -v wget >/dev/null 2>&1; then
+        gh_json="$(wget -qO- --timeout=4 "https://api.github.com/repos/AnjishnuSengupta/ny-cli/releases/latest" 2>/dev/null || true)"
+    fi
+    if [ -n "$gh_json" ] && command -v node >/dev/null 2>&1; then
+        gh_tgz="$(printf '%s' "$gh_json" | NODE_NPM_VER="$npm_ver" node -e '
+          try {
+            const rel = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            const tag = String(rel.tag_name || "").replace(/^v/, "");
+            const asset = (rel.assets || []).find((a) => /\.tgz$/.test(a.name || ""));
+            const npmVer = (process.env.NODE_NPM_VER || "").trim();
+            const cmp = (a, b) => {
+              const pa = a.split(".").map((n) => parseInt(n, 10) || 0);
+              const pb = b.split(".").map((n) => parseInt(n, 10) || 0);
+              for (let i = 0; i < 3; i++) {
+                if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+              }
+              return 0;
+            };
+            if (tag && asset?.browser_download_url && (!npmVer || cmp(tag, npmVer) > 0)) {
+              process.stdout.write(asset.browser_download_url);
+            }
+          } catch {}
+        ' 2>/dev/null || true)"
+        if [ -n "$gh_tgz" ]; then
+            printf '%s' "$gh_tgz"
+            return
+        fi
+    fi
+    printf '%s' "@anjishnusengupta/ny-cli@latest"
+}
+
 if [ "$TARGET" = "latest" ] && [ -f "./package.json" ] && grep -q '"@anjishnusengupta/ny-cli"' ./package.json 2>/dev/null; then
     PKG_SPEC="."
 else
@@ -357,12 +393,21 @@ else
 fi
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# INSTALL NY-CLI VIA NPM
+# INSTALL NY-CLI VIA NPM (PREFER NEWER GITHUB RELEASE TARBALL WHEN NPM LAGS)
 # ═══════════════════════════════════════════════════════════════════════════════
+if [ "$TARGET" = "latest" ] && [ "$PKG_SPEC" = "@anjishnusengupta/ny-cli@latest" ]; then
+    PKG_SPEC="$(resolve_latest_pkg_spec)"
+fi
+
 printf "\n${CYAN}Installing ${PKG_SPEC} via npm...${RESET}\n"
 
 NPM_CACHE_TMP="$(mktemp -d "${TMPDIR:-/tmp}/ny-cli-npm.XXXXXX" 2>/dev/null || mktemp -d)"
-trap 'rm -rf "$NPM_CACHE_TMP"' EXIT INT TERM HUP
+cleanup_npm_tmp() {
+    if [ -n "${NPM_CACHE_TMP:-}" ] && [ -e "$NPM_CACHE_TMP" ]; then
+        rm -rf "$NPM_CACHE_TMP" 2>/dev/null || run_elevated rm -rf "$NPM_CACHE_TMP" 2>/dev/null || true
+    fi
+}
+trap cleanup_npm_tmp EXIT INT TERM HUP
 chmod 700 "$NPM_CACHE_TMP" 2>/dev/null || true
 if [ "$CURRENT_UID" -eq 0 ] && [ -n "$REAL_USER" ] && [ "$REAL_USER" != "root" ]; then
     chown -R "$REAL_USER:$REAL_GROUP" "$NPM_CACHE_TMP" 2>/dev/null || true
@@ -383,19 +428,21 @@ if [ "$CURRENT_UID" -ne 0 ] && [ "$CAN_WRITE_GLOBAL" = "true" ]; then
     fi
 fi
 
-# Method 2: Global elevated install (system-wide), keeping cache isolated from ~/.npm
+# Method 2: Global elevated install (system-wide), keeping cache isolated and cleaning up with elevation
 if [ "$NPM_SUCCESS" = "false" ] && [ "$IMMUTABLE_SYS" != "true" ]; then
     if [ "$CURRENT_UID" -eq 0 ] || command -v sudo >/dev/null 2>&1 || command -v doas >/dev/null 2>&1; then
-        if run_elevated env npm_config_cache="$NPM_CACHE_TMP" npm install -g --cache "$NPM_CACHE_TMP" --foreground-scripts --unsafe-perm=true --no-fund --no-audit "$PKG_SPEC" 2>/dev/null; then
+        if run_elevated env npm_config_cache="$NPM_CACHE_TMP" npm install -g --cache "$NPM_CACHE_TMP" --foreground-scripts --unsafe-perm=true --no-fund --no-audit "$PKG_SPEC"; then
             NPM_SUCCESS=true
             printf "${GREEN}✓ ny-cli package installed successfully (global)${RESET}\n"
         fi
+        run_elevated rm -rf "$NPM_CACHE_TMP" 2>/dev/null || true
     fi
 fi
 
 # Method 3: Fallback to user ~/.local prefix (immutable distros, no sudo, restricted /usr)
 if [ "$NPM_SUCCESS" = "false" ]; then
     printf "${YELLOW}Installing into user prefix ${REAL_HOME}/.local...${RESET}\n"
+    mkdir -p "$NPM_CACHE_TMP" 2>/dev/null || NPM_CACHE_TMP="$(mktemp -d)"
     run_as_user mkdir -p "$REAL_HOME/.local" 2>/dev/null || true
     if run_as_user env npm_config_cache="$NPM_CACHE_TMP" npm install -g --prefix "$REAL_HOME/.local" --cache "$NPM_CACHE_TMP" --no-fund --no-audit "$PKG_SPEC"; then
         NPM_SUCCESS=true
@@ -404,7 +451,7 @@ if [ "$NPM_SUCCESS" = "false" ]; then
     fi
 fi
 
-rm -rf "$NPM_CACHE_TMP" 2>/dev/null || true
+cleanup_npm_tmp
 
 if [ "$NPM_SUCCESS" = "false" ]; then
     printf "${RED}✗ npm install failed.${RESET}\n"
