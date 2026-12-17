@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           ny-cli
-Version:        7.1.0
+Version:        8.0.0
 Release:        1%{?dist}
 Summary:        Beautiful terminal anime streaming client with artwork display and cloud sync
 
@@ -19,7 +19,7 @@ AutoReqProv:    no
 %description
 NY-CLI is a beautiful terminal anime streaming client with React/Ink UI.
 Features anime artwork display via Jikan API, watch progress tracking with
-mpv IPC, 97%% auto-advance, cloud sync to nyanime.qzz.io, animated gradients,
+mpv IPC, 97%% auto-advance, cloud sync to www.nyanime.qd.je, animated gradients,
 ripple effects, and support for mpv and VLC players.
 
 %prep
@@ -48,6 +48,13 @@ install -Dm644 README.md %{buildroot}%{_docdir}/%{name}/README.md
 %{_prefix}/lib/node_modules/@anjishnusengupta/ny-cli
 
 %changelog
+* Thu Dec 17 2026 Anjishnu Sengupta <itsaemail@duck.com> - 8.0.0-1
+- Release v8.0.0
+- Responsive Ink TUI cockpit with animated sakura banner and Kitty/Sixel/HalfBlock artwork
+- Terminal mouse/touch interaction, Escape back navigation, and English-default multi-track subtitles
+- Full nyanimev2 Tier 1/2 streaming provider suite with preserved BitTorrent support
+- Two-way watch history sync with www.nyanime.qd.je and direct Firestore REST fallback
+
 * Sun Nov 08 2026 Anjishnu Sengupta <itsaemail@duck.com> - 7.1.0-1
 - Release v7.1.0
 - Add VidSrc streaming provider with multi-source fallback
@@ -78,7 +85,7 @@ install -Dm644 README.md %{buildroot}%{_docdir}/%{name}/README.md
 - Server fetches malId from API for proper website compatibility
 
 * Sun Dec 28 2025 Anjishnu Sengupta <itsaemail@duck.com> - 2.0.0-1
-- Cloud sync: Fetch watch history from nyanime.qzz.io website
+- Cloud sync: Fetch watch history from www.nyanime.qd.je website
 - Cloud sync: Push watch history from ny-cli to website
 - Fixed duplicate entries in continue watching list
 - Improved history deduplication
@@ -88,5 +95,5 @@ install -Dm644 README.md %{buildroot}%{_docdir}/%{name}/README.md
 - Terminal-based anime streaming client
 - Search, trending, watch history features
 - Support for mpv, vlc, iina players
-- Cloud sync via nyanime.qzz.io
+- Cloud sync via www.nyanime.qd.je
 

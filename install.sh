@@ -28,7 +28,7 @@ printf "  ╚═╝  ╚═══╝   ╚═╝          ╚═════╝�
 printf "${RESET}\n"
 printf "${DIM}${CYAN}       ⟨ Your Gateway to Anime Streaming ⟩${RESET}\n"
 printf "${DIM}       ─────────────────────────────────────${RESET}\n"
-printf "${DIM}            nyanime.qzz.io${RESET}\n"
+printf "${DIM}            www.nyanime.qd.je${RESET}\n"
 printf "\n"
 
 TARGET="${1:-latest}"

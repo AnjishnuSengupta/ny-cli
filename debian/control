@@ -17,5 +17,5 @@ Suggests: vlc
 Description: Beautiful terminal anime streaming client with artwork and cloud sync
  NY-CLI is a React/Ink terminal anime streaming client featuring anime artwork
  display via Jikan API, watch progress tracking with mpv IPC, 97% auto-advance,
- cloud sync to nyanime.qzz.io, animated gradients, ripple effects, and support
+ cloud sync to www.nyanime.qd.je, animated gradients, ripple effects, and support
  for mpv and VLC video players.

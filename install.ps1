@@ -1,4 +1,4 @@
-# NY-CLI Windows Installation Script
+﻿# NY-CLI Windows Installation Script
 # Universal installer for Windows (PowerShell)
 # Usage: irm https://raw.githubusercontent.com/AnjishnuSengupta/ny-cli/main/install.ps1 | iex
 
@@ -18,7 +18,7 @@ Write-Host "  ╚═╝  ╚═══╝   ╚═╝          ╚═════
 Write-Host ""
 Write-Host "       ⟨ Your Gateway to Anime Streaming ⟩" -ForegroundColor Cyan
 Write-Host "       ─────────────────────────────────────" -ForegroundColor DarkGray
-Write-Host "            nyanime.qzz.io" -ForegroundColor DarkGray
+Write-Host "            www.nyanime.qd.je" -ForegroundColor DarkGray
 Write-Host ""
 
 # 1. Check Node.js and npm

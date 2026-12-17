@@ -9,7 +9,7 @@ const home = os.homedir();
  * Pure function allowing environment injection for deterministic testing.
  */
 export function resolvePlatformDirs(platform = process.platform, env = process.env, customHome = os.homedir()) {
-  let config, state, data;
+  let config, state, data, cache;
 
   if (platform === 'win32') {
     const appData = (env.APPDATA || (customHome ? path.win32.join(customHome, 'AppData', 'Roaming') : '')).replace(/\//g, '\\');
@@ -17,11 +17,13 @@ export function resolvePlatformDirs(platform = process.platform, env = process.e
     config = appData ? `${appData}\\ny-cli` : 'ny-cli';
     state = localAppData ? `${localAppData}\\ny-cli` : 'ny-cli';
     data = localAppData ? `${localAppData}\\ny-cli` : 'ny-cli';
+    cache = localAppData ? `${localAppData}\\ny-cli\\cache` : 'ny-cli\\cache';
   } else if (platform === 'darwin') {
     const appSupport = path.join(customHome, 'Library', 'Application Support', 'ny-cli');
     config = appSupport;
     state = path.join(appSupport, 'state');
     data = path.join(appSupport, 'data');
+    cache = path.join(customHome, 'Library', 'Caches', 'ny-cli');
   } else {
     // Linux / BSD / XDG standard
     config = env.XDG_CONFIG_HOME
@@ -33,15 +35,19 @@ export function resolvePlatformDirs(platform = process.platform, env = process.e
     data = env.XDG_DATA_HOME
       ? path.join(env.XDG_DATA_HOME, 'ny-cli')
       : path.join(customHome, '.local', 'share', 'ny-cli');
+    cache = env.XDG_CACHE_HOME
+      ? path.join(env.XDG_CACHE_HOME, 'ny-cli')
+      : path.join(customHome, '.cache', 'ny-cli');
   }
 
-  return { configDir: config, stateDir: state, dataDir: data };
+  return { configDir: config, stateDir: state, dataDir: data, cacheDir: cache };
 }
 
 const defaultDirs = resolvePlatformDirs();
 export const configDir = defaultDirs.configDir;
 export const stateDir = defaultDirs.stateDir;
 export const dataDir = defaultDirs.dataDir;
+export const cacheDir = defaultDirs.cacheDir;
 
 export const configFile = path.join(configDir, 'config.json');
 export const settingsFile = path.join(configDir, 'settings.json');
@@ -49,7 +55,9 @@ export const authFile = path.join(configDir, 'auth');
 export const pidFile = path.join(stateDir, 'ny-cli.pid');
 export const logFile = path.join(stateDir, 'backend.log');
 export const historyFile = path.join(dataDir, 'history');
+export const myListFile = path.join(dataDir, 'my-list.json');
 export const anime4kDir = path.join(dataDir, 'anime4k');
+export const artworkCacheDir = path.join(cacheDir, 'artwork');
 export const sessionsDir = path.join(stateDir, 'sessions');
 export const progressFile = path.join(dataDir, 'progress');
 
@@ -174,7 +182,7 @@ export function ensureDirs() {
   const targetUser = getSudoTargetUser();
   const dirMode = process.platform === 'win32' ? 0o777 : 0o700;
 
-  for (const dir of [configDir, stateDir, dataDir, anime4kDir, sessionsDir]) {
+  for (const dir of [configDir, stateDir, dataDir, cacheDir, artworkCacheDir, anime4kDir, sessionsDir]) {
     try {
       if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true, mode: dirMode });

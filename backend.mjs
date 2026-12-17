@@ -147,13 +147,25 @@ const ALLOWED_IMAGE_HOSTS = new Set([
   'img.flawlessfiles.com',
   'cdn.anipixcdn.co',
   'image.tmdb.org',
+  'artworks.thetvdb.com',
+  'cdn.noitatnemucod.net',
 ]);
 
 function isAllowedImageHost(hostname) {
   if (!hostname) return false;
   const h = hostname.toLowerCase();
   if (ALLOWED_IMAGE_HOSTS.has(h)) return true;
-  if (h.endsWith('.anilist.co') || h.endsWith('.myanimelist.net') || h.endsWith('.kitsu.io') || h.endsWith('.kitsu.app') || h.endsWith('.cdn-dena.com') || h.endsWith('.anipixcdn.co') || h.endsWith('.tmdb.org')) {
+  if (
+    h.endsWith('.anilist.co') ||
+    h.endsWith('.myanimelist.net') ||
+    h.endsWith('.kitsu.io') ||
+    h.endsWith('.kitsu.app') ||
+    h.endsWith('.cdn-dena.com') ||
+    h.endsWith('.anipixcdn.co') ||
+    h.endsWith('.tmdb.org') ||
+    h.endsWith('.thetvdb.com') ||
+    h.endsWith('.ani.zip')
+  ) {
     return true;
   }
   return false;
@@ -362,7 +374,7 @@ async function anilistGQL(query, variables) {
 const AL_SEARCH_Q = `query($q:String,$page:Int,$isAdult:Boolean){Page(page:$page,perPage:20){
   pageInfo{hasNextPage currentPage}
   media(search:$q,type:ANIME,isAdult:$isAdult,sort:[SEARCH_MATCH,POPULARITY_DESC]){
-    id idMal title{english romaji} status episodes
+    id idMal title{english romaji} status episodes averageScore seasonYear
     nextAiringEpisode{episode airingAt}
     coverImage{large extraLarge} genres format
   }
@@ -370,8 +382,8 @@ const AL_SEARCH_Q = `query($q:String,$page:Int,$isAdult:Boolean){Page(page:$page
 
 const AL_HOME_Q = `query($isAdult:Boolean){Page(page:1,perPage:10){
   media(type:ANIME,isAdult:$isAdult,sort:TRENDING_DESC,status:RELEASING){
-    id idMal title{english romaji} episodes nextAiringEpisode{episode airingAt}
-    coverImage{large} format status genres
+    id idMal title{english romaji} episodes averageScore seasonYear nextAiringEpisode{episode airingAt}
+    coverImage{extraLarge large} description(asHtml:false) format status genres
   }
 }}`;
 
@@ -406,6 +418,7 @@ const AL_INFO_Q = `query($id:Int){Media(id:$id,type:ANIME){
 function mapALAnime(m) {
   const name = m.title?.english || m.title?.romaji || '';
   const epCount = m.episodes || (m.nextAiringEpisode ? m.nextAiringEpisode.episode - 1 : 0) || 0;
+  const synopsis = m.description ? cleanSynopsis(m.description) : undefined;
   return {
     id: `anilist::${m.id}`,
     malId: m.idMal,
@@ -413,6 +426,10 @@ function mapALAnime(m) {
     jname: m.title?.romaji || name,
     poster: m.coverImage?.extraLarge || m.coverImage?.large || '',
     type: m.format || 'TV',
+    format: m.format || 'TV',
+    year: m.seasonYear || m.startDate?.year || null,
+    averageScore: m.averageScore ?? null,
+    synopsis,
     episodes: { sub: epCount, dub: 0 },
     status: m.status || 'Unknown',
     genres: m.genres || [],
@@ -1430,7 +1447,24 @@ app.get('/', (req, res) => res.json({
   version: pkgVersion,
   pid: process.pid,
   startedAt,
-  providers: ['anilist', 'jikan', 'anikoto', 'kitsu', 'senshi', 'hianime', 'anipub', 'owais', 'anidb', 'vidsrc'],
+  providers: [
+    'anilist',
+    'anizip',
+    'jikan',
+    'kitsu',
+    'zokoanime',
+    'justanime',
+    'megaplay',
+    'anikoto',
+    'shiro',
+    'shonen',
+    'allanime',
+    'hianime',
+    'kickassanime',
+    'animeheaven',
+    'vidsrc',
+    'torrent',
+  ],
   relay: getRelayUrl() || null,
 }));
 
@@ -1988,7 +2022,60 @@ app.get('/api/aniwatch', async (req, res) => {
           swrCache.info.set(cacheKey, infoResult);
           return infoResult;
         } catch (alErr) {
-          console.error('[info] AniList failed, falling back to Jikan:', alErr.message);
+          console.error('[info] AniList failed, falling back to AniZip/Jikan/Kitsu:', alErr.message);
+          try {
+            const zipRes = await fetchJson(`https://api.ani.zip/mappings?anilist_id=${encodeURIComponent(String(parsed.anilistId))}`, {
+              headers: { Accept: 'application/json', 'User-Agent': UA },
+              signal: AbortSignal.timeout(5500),
+            });
+            const m = zipRes?.mappings || {};
+            const zipTitles = zipRes?.titles || {};
+            const zipPoster = zipRes?.images?.find((img) => img.coverType === 'Poster')?.url || '';
+            const zipBanner = zipRes?.images?.find((img) => img.coverType === 'Banner')?.url || '';
+
+            let baseInfo = null;
+            if (m.mal_id) {
+              baseInfo = await jikanInfo(m.mal_id).catch(() => null);
+            }
+            if (!baseInfo && m.kitsu_id) {
+              baseInfo = await kitsuInfo(m.kitsu_id).catch(() => null);
+            }
+
+            if (baseInfo || zipTitles.en || zipTitles['x-jat']) {
+              const zipEps = Object.entries(zipRes?.episodes || {})
+                .map(([k, ep]) => ({
+                  number: Number(ep?.episodeNumber || ep?.episode || k),
+                  title: ep?.title?.en || ep?.title?.['x-jat'] || `Episode ${k}`,
+                  isFiller: false,
+                  episodeId: `ep::${m.mal_id || parsed.anilistId}::${Number(ep?.episodeNumber || k)}`,
+                }))
+                .filter((e) => Number.isFinite(e.number) && e.number > 0)
+                .sort((a, b) => a.number - b.number);
+
+              const infoResult = {
+                ...(baseInfo || {}),
+                id: `anilist::${parsed.anilistId}`,
+                anilistId: parsed.anilistId,
+                malId: baseInfo?.malId || m.mal_id || null,
+                name: baseInfo?.name || zipTitles.en || zipTitles['x-jat'] || zipTitles.ja || `Anime #${parsed.anilistId}`,
+                jname: baseInfo?.jname || zipTitles['x-jat'] || baseInfo?.name || '',
+                titles: {
+                  english: baseInfo?.titles?.english || zipTitles.en || '',
+                  romaji: baseInfo?.titles?.romaji || zipTitles['x-jat'] || '',
+                  native: baseInfo?.titles?.native || zipTitles.ja || '',
+                },
+                poster: baseInfo?.poster || zipPoster,
+                banner: baseInfo?.banner || zipBanner,
+                episodes: {
+                  sub: baseInfo?.episodes?.sub?.length ? baseInfo.episodes.sub : zipEps,
+                  dub: baseInfo?.episodes?.dub || [],
+                },
+                provider: baseInfo ? `${baseInfo.provider}+anizip` : 'anizip',
+              };
+              swrCache.info.set(cacheKey, infoResult);
+              return infoResult;
+            }
+          } catch {}
           return swrCache.info.getStaleOrNull(cacheKey);
         }
       };
@@ -2614,7 +2701,7 @@ function isMain() {
 if (isMain()) {
   app.listen(PORT, HOST, () => {
     console.log(`\x1b[36m[ny-cli] backend v${pkgVersion} on http://${HOST}:${PORT}\x1b[0m`);
-    console.log(`[ny-cli] providers: AniList (search/info, primary) + Jikan (fallback search/info + episodes) + Senshi/HiAnime/AniPub/Owais (streaming)`);
+    console.log(`[ny-cli] providers: AniList (search/info, primary) + Jikan (fallback search/info + episodes) + HiAnime/AllAnime/VidSrc (streaming)`);
     const rUrl = getRelayUrl();
     if (rUrl) console.log(`[ny-cli] relay fallback: ${rUrl}`);
   });

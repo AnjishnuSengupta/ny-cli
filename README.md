@@ -6,7 +6,7 @@
 
 <br/>
 
-[![Version](https://img.shields.io/badge/v7.1.0-a855f7?style=flat-square&label=release)](https://github.com/AnjishnuSengupta/ny-cli/releases)
+[![Version](https://img.shields.io/badge/v8.0.0-a855f7?style=flat-square&label=release)](https://github.com/AnjishnuSengupta/ny-cli/releases)
 [![npm](https://img.shields.io/npm/v/@anjishnusengupta/ny-cli?style=flat-square&color=22c55e&label=npm)](https://www.npmjs.com/package/@anjishnusengupta/ny-cli)
 [![Node](https://img.shields.io/badge/node-%3E%3D20.18.0-339933?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org)
 [![License](https://img.shields.io/badge/MIT-3b82f6?style=flat-square&label=license)](LICENSE)
@@ -15,7 +15,7 @@
 
 <br/>
 
-<kbd>[🌐 **NyAnime Website**](https://nyanime.qzz.io)</kbd>&nbsp;&nbsp;
+<kbd>[🌐 **NyAnime Website**](https://www.nyanime.qd.je)</kbd>&nbsp;&nbsp;
 <kbd>[📦 **Releases**](https://github.com/AnjishnuSengupta/ny-cli/releases)</kbd>&nbsp;&nbsp;
 <kbd>[🐛 **Report Bug**](https://github.com/AnjishnuSengupta/ny-cli/issues)</kbd>
 
@@ -27,15 +27,14 @@
 
 <br/>
 
-## What's New in v7.1.0
-- **Native VidSrc Streaming Integration**: Built-in VidSrc stream resolver using Cinemeta and IMDb mapping for resilient episode streaming running directly within Node.js with zero external hosting or Vercel required.
-- **Multi-Title Precision Stream Matching**: Cascades searches across English titles, Romaji titles, native Japanese titles, and alias synonyms with token-subset and prefix-strip matching, ensuring zero missing streams for complex or dual-language titles (e.g. *Magic Repo Man*).
-- **Subtitle Auto-Muxing for Downloads**: Episode downloads now automatically download the English WebVTT subtitle track and mux it into the output MP4 container via FFmpeg (`-c:s mov_text`) while keeping a `.vtt` sidecar for full offline video player support.
-- **Interactive Provider Toggles in Settings**: Easily enable or disable any streaming provider (`HiAnime`, `Senshi`, `VidSrc`, `AniPub`, `AllAnime`, `AniDB`, `Owais`) directly inside the interactive Settings UI with live persistence to standard platform configuration paths.
-- **Overhauled Torrent Streaming & Curated Trackers**: Restored BitTorrent streaming and downloading engine with smart Nyaa search fallbacks (padded/unpadded episode numbers, Romaji/English), direct `.torrent` fetching, and a curated list of high-uptime public, anime, and WebTorrent WebSocket (`wss://`) trackers refreshed every 12 hours.
-- **Linux & Arch Permission Hardening**: Fixed permission denied errors across Linux distros when installing or running with `sudo` or via AUR helpers (`yay`, `paru`). Features isolated `npm_config_cache`, non-root `$SUDO_USER` detection, self-healing directory ownership, and safe temporary directory fallbacks.
-- **Windows & macOS Official Support**: Added official `win32` and `darwin` platform support in npm manifests. Fixed PowerShell `install.ps1` package IDs (`shinchiro.mpv` / `mpv.net`) for automated Windows setup.
-- **Enhanced Doctor Health Diagnostics**: `ny-cli doctor` now verifies directory permissions with auto-remediation guidance alongside media tools, DNS layers, and backend health.
+## What's New in v8.0.0
+- **Complete TUI Cockpit Overhaul & Responsive Layouts**: Rebuilt the interactive terminal interface into a modular React 18 / Ink 5 application (`src/tui/`) with adaptive `wide`, `medium`, and `compact` viewports, persistent navigation history stack (`Esc` / `b`), Command Palette (`:`), Inspector Drawer, and a synchronized animated sakura `NY-CLI` hero banner.
+- **Crisp Spotlight & Cover Artwork Rendering**: Upgraded `AnimeArtwork` (`ink-picture`) with Kitty/iTerm2/Sixel/HalfBlock support, `sharp` image transcoding fallback for incompatible image formats, magic-byte validation, and terminal redraw synchronization so posters render crisply without distorting the banner across fullscreen and resized windows.
+- **Terminal Mouse & Touch Support**: Enabled SGR mouse click and scroll-wheel interaction (`useTerminalMouse`) across tabs, lists, spotlight cards, and pill buttons while filtering mouse escape sequences cleanly out of text inputs.
+- **Full Tier 1/2 Provider Suite + Preserved Torrent Engine**: Integrated the complete tiered streaming stack (`ZokoAnime`, `JustAnime`, `MegaPlay`, `Anikoto`, `Shiro`, `Shonen`, `AllAnime`, `HiAnime`, `KickAssAnime`, `AnimeHeaven`, and `VidSrc`), resilient AniList/AniZip/Kitsu/Jikan metadata fallbacks, and kept Nyaa + WebTorrent P2P streaming intact.
+- **English-Default Multi-Track Subtitles**: Automatically loads every available WebVTT subtitle track into `mpv` with English prioritized first (`--sid=1`) so subtitles start in English by default and can be switched live inside `mpv`'s subtitle menu.
+- **Two-Way Website & Cloud Watch History Sync**: Rebuilt `cloud-sync` (`bin/lib/cloud-sync.mjs`) to connect directly to `https://www.nyanime.qd.je` (with mirror & direct Firebase Firestore REST fallbacks), perform two-way merge/push reconciliation that deduplicates `anilist::` and `mal::` IDs, auto-sync on TUI startup and playback, and expose `ny-cli sync`.
+- **Modular Subcommands & Scriptable CLI**: Added direct CLI subcommands (`search`, `info`, `browse`, `watch`, `download`, `history`, `sync`, `list`, `config`, `auth`), `--json` / `--fields` structured output, `--dry-run` previews, XDG config management, and bash/zsh/fish shell completions.
 
 <br/>
 
@@ -76,13 +75,14 @@
 |:--------|:------------|
 | **Subtitled Downloads** | Download episodes directly as MP4 with embedded soft subtitles (`mov_text`) and `.vtt` sidecars |
 | **Instant Local Playback** | Plays downloaded episodes locally from disk with zero network latency |
-| **BitTorrent Streaming** | Stream 1080p anime torrents directly via WebTorrent with 27 high-uptime public & anime trackers |
+| **BitTorrent Streaming** | Stream 1080p anime torrents directly via WebTorrent with curated high-uptime & `wss://` trackers |
+| **English-Default Subtitles** | Multi-track subtitle loading in `mpv` with English selected automatically (`--sid=1`) |
 | **Sub/Dub Selection** | Choose sub or dub per anime — preference saved and synced to cloud |
-| **Anime Artwork** | Cover art displayed in terminal via ink-picture while browsing |
-| **Watch Progress** | mpv IPC tracks your position to the second |
-| **97% Auto-Advance** | Episode 97%+ watched? Next episode auto-loads |
-| **Multi-Provider Engine** | Resolves across HiAnime, Senshi, VidSrc, AniPub, Owais, and Allanime |
-| **In-CLI Provider Controls** | Toggle any streaming provider ON or OFF live from the Settings menu |
+| **Anime Artwork** | Crisp terminal cover art via Kitty, iTerm2, Sixel, or HalfBlock (`ink-picture` + `sharp`) |
+| **Watch Progress** | Tracks watch position and episode history across sessions |
+| **97% Auto-Advance** | Episode 90%+ watched prompts seamless continuation to the next episode |
+| **Multi-Provider Engine** | Resolves across ZokoAnime, JustAnime, MegaPlay, Anikoto, Shiro, Shonen, AllAnime, HiAnime, KickAssAnime, AnimeHeaven & VidSrc |
+| **In-CLI Provider Controls** | Toggle streaming providers ON or OFF live from Settings (`config.json` persisted) |
 | **Player Support** | MPV (recommended) or VLC — auto-detected |
 
 </details>
@@ -94,9 +94,9 @@
 
 | Feature | Description |
 |:--------|:------------|
-| **Browser Auth** | Automated OAuth login via nyanime.qzz.io with strict loopback state validation |
+| **Browser Auth** | Automated OAuth login via www.nyanime.qd.je with strict loopback state validation |
 | **Watch History** | Track all watched episodes with timestamps and progress |
-| **Cloud Sync** | Seamless sync with watch time to nyanime.qzz.io |
+| **Cloud Sync** | Seamless sync with watch time to www.nyanime.qd.je |
 | **Continue Watching** | Resume exactly where you left off |
 | **Trending & Airing** | Browse trending, airing, and seasonal anime with distinct catalogs |
 | **Fast Search** | Instant anime search with SWR caching and fallback to Kitsu / AniKoto |
@@ -110,13 +110,12 @@
 
 | Feature | Description |
 |:--------|:------------|
-| **Animated Banner** | Color gradient animation on the NY-CLI logo |
-| **Ripple Effects** | Ripple animation on selection |
-| **Shimmer Text** | Rainbow shimmer effect on username |
-| **Pulsing Elements** | Pulsing status indicators |
-| **Progress Badges** | Visual % watched badges in Continue Watching |
-| **Centered Layout** | Menu and content centered like the banner |
-| **ASCII Icons** | Consistent box borders with fixed-width icons |
+| **Animated Hero Banner** | Synchronized sakura & palette gradient animation on the `NY-CLI` banner |
+| **Mouse & Touch Input** | Clickable tabs, lists, spotlight actions, and scroll-wheel navigation |
+| **Command Palette** | Instant `:` command launcher for navigation, discovery, and settings |
+| **Responsive Split Layout** | Adapts cleanly between wide cockpit, medium, and compact terminal sizes |
+| **Progress Badges** | Visual watched badges and episode indicators in Continue Watching |
+| **Reliable Navigation** | Persistent screen stack with `Esc` / `b` back navigation and overlay dismissal |
 
 </details>
 
@@ -130,17 +129,14 @@
 
 | Component | Service | Role | Status |
 |:----------|:--------|:-----|:------:|
-| **Primary Metadata** | **AniList GraphQL** | Search, trending, synopsis, genres, artwork | ✅ Active |
-| **Secondary Metadata** | **AniKoto API** | High-accuracy episode lists, search, trending fallback | ✅ Active |
+| **Primary Metadata** | **AniList GraphQL** | Search, trending, spotlight, synopsis, genres, artwork | ✅ Active |
+| **Secondary Metadata** | **AniZip / AniKoto** | Episode lists, MAL/AniList ID mapping, trending fallback | ✅ Active |
 | **Tertiary Metadata** | **Kitsu API** | Fallback search, episode metadata, multi-season counts | ✅ Active |
 | **Quaternary Metadata** | **Jikan API v4** | Fallback search, anime details | ⚠️ Secondary |
-| **Stream: HiAnime** | HLS Resolver | Direct HLS multi-audio/subtitle streams | ✅ Active |
-| **Stream: Senshi** | Stream Resolver | Direct MAL ID HLS stream resolution | ✅ Active |
-| **Stream: VidSrc** | Cinemeta / Embed Resolver | Resilient embed stream resolver via IMDb mapping | ✅ Active |
-| **Stream: AniPub** | Embed / HLS Resolver | Secondary embed & stream playback | ⚠️ Fallback |
-| **Stream: Owais** | Stream Resolver | Direct embed stream resolver | ⚠️ Secondary |
-| **Stream: Allanime** | Stream Resolver | Dynamic key multi-source mirror resolution | ⚠️ Optional |
-| **P2P: BitTorrent** | Nyaa & WebTorrent | Direct 1080p torrent streaming with 27 live trackers | ✅ Active |
+| **Tier 1 Streams** | **ZokoAnime · JustAnime · MegaPlay · Anikoto** | Encrypted/direct HLS streams + WebVTT subtitles | ✅ Active |
+| **Tier 2 Streams** | **Shiro · Shonen · AllAnime · HiAnime · KickAssAnime · AnimeHeaven** | Multi-source HLS & MP4 fallback extraction | ✅ Active |
+| **Embed Fallback** | **VidSrc** | Cinemeta / IMDb embed stream fallback | ✅ Active |
+| **P2P: BitTorrent** | **Nyaa & WebTorrent** | Direct 1080p torrent streaming with curated trackers | ✅ Active |
 
 <br/>
 
@@ -269,28 +265,32 @@ npm install -g @anjishnusengupta/ny-cli
 ## Usage & CLI Commands
 
 ```bash
-# Start interactive terminal UI
+# Start interactive terminal UI cockpit
 ny-cli
 
-# Update ny-cli to the latest release
-ny-cli update
-ny-cli -U
+# Jump directly to search inside the TUI
+ny-cli -q "frieren"
 
-# Check for updates without installing
+# Scriptable subcommands (with optional --json / --fields / --dry-run)
+ny-cli search "frieren" --limit 5 --json
+ny-cli browse trending --json
+ny-cli info anilist::154587
+ny-cli watch "frieren" -e 1
+ny-cli download "frieren" -e 1-3
+ny-cli history
+ny-cli sync
+
+# Manage cloud sync account & config
+ny-cli auth status
+ny-cli config list
+
+# Update, diagnostics, completions & control
 ny-cli update --check
-
-# Run system, media player & network diagnostics
 ny-cli doctor
-ny-cli --doctor
-
-# Display help and command summary
+ny-cli completion zsh
 ny-cli --help
-
-# Check installed version
 ny-cli --version
-
-# Stop running background backend process
-ny-cli --stop
+ny-cli stop
 ```
 
 <br/>
@@ -384,7 +384,7 @@ Run `ny-cli --doctor` anytime to verify your environment:
 ```
 ny-cli doctor
 =============
-Package Version: 7.1.0
+Package Version: 8.0.0
 Node.js:         v22.23.1 (supported: >=20.18.0)
 UI Runtime:      node (v22.23.1)
 Config Dir:      ~/.config/ny-cli (writable)
@@ -398,7 +398,7 @@ Checking DNS Layers:
   Active (cloudflare-doh): PASS via cloudflare-doh:1.1.1.1
 
 Checking Backend:
-  Backend:       PASS - started successfully on port 43299 (reported v7.1.0)
+  Backend:       PASS - started successfully on port 43299 (reported v8.0.0)
 
 Checking Network Endpoints:
   AniList:       reachable (200 OK)
@@ -432,7 +432,7 @@ Doctor result: PASS (all required checks passed)
 | **CLI & Terminal** | ![React](https://img.shields.io/badge/React_18-61dafb?style=flat-square&logo=react&logoColor=black) ![Ink](https://img.shields.io/badge/Ink_5-333333?style=flat-square) ![TypeScript](https://img.shields.io/badge/TSX-3178c6?style=flat-square&logo=typescript&logoColor=white) |
 | **Backend & Runtime** | ![Node.js](https://img.shields.io/badge/Node.js_%3E%3D20.18.0-339933?style=flat-square&logo=nodedotjs&logoColor=white) ![Express](https://img.shields.io/badge/Express_5-000000?style=flat-square&logo=express&logoColor=white) ![Undici](https://img.shields.io/badge/Undici_6-gray?style=flat-square) |
 | **Metadata APIs** | ![AniList](https://img.shields.io/badge/AniList_GraphQL-02A9FF?style=flat-square&logo=anilist&logoColor=white) ![Kitsu](https://img.shields.io/badge/Kitsu_API-FD755C?style=flat-square) ![AniKoto](https://img.shields.io/badge/AniKoto_API-6366f1?style=flat-square) |
-| **Authentication & Sync** | ![Firebase](https://img.shields.io/badge/Firebase_Auth-FFCA28?style=flat-square&logo=firebase&logoColor=black) ![NyAnime](https://img.shields.io/badge/nyanime.qzz.io-a855f7?style=flat-square) |
+| **Authentication & Sync** | ![Firebase](https://img.shields.io/badge/Firebase_Auth-FFCA28?style=flat-square&logo=firebase&logoColor=black) ![NyAnime](https://img.shields.io/badge/www.nyanime.qd.je-a855f7?style=flat-square) |
 | **Playback & Media** | ![mpv](https://img.shields.io/badge/mpv-690D76?style=flat-square&logo=mpv&logoColor=white) ![ffmpeg](https://img.shields.io/badge/ffmpeg-007808?style=flat-square&logo=ffmpeg&logoColor=white) ![yt-dlp](https://img.shields.io/badge/yt--dlp-red?style=flat-square) |
 
 </div>
@@ -448,17 +448,32 @@ Doctor result: PASS (all required checks passed)
 ```
 ny-cli/
 ├── bin/
-│   └── ny-cli.mjs              # Node launcher (CLI entrypoint)
+│   ├── ny-cli.mjs              # Node launcher (CLI entrypoint)
+│   └── lib/
+│       ├── args.mjs            # CLI argument & option schema
+│       ├── backend-client.mjs  # Daemon lifecycle & HTTP client
+│       ├── cloud-sync.mjs      # Two-way www.nyanime.qd.je & Firestore sync
+│       ├── commands.mjs        # Modular subcommand router & player args
+│       ├── parser.mjs          # POSIX flag parser
+│       └── term.mjs            # Structured JSON & ANSI-safe output
+├── src/
+│   ├── services/               # TUI API, player, cloud & storage services
+│   └── tui/                    # Responsive Ink 5 components, hooks & screens
 ├── providers/
-│   ├── index.mjs               # Stream resolver aggregator
-│   ├── hianime.mjs             # HiAnime HLS stream decoder
-│   ├── senshi.mjs              # Senshi MAL ID stream provider
-│   ├── vidsrc.mjs              # VidSrc Cinemeta embed stream resolver
-│   ├── anipub.mjs              # Anipub embed stream provider
-│   ├── owais.mjs               # Owais API stream resolver
-│   ├── allanime.mjs            # Mirror provider interface
-│   ├── anidb.mjs               # AniDB / AniLab provider
-│   └── match.mjs               # Multi-title scoring & tokenizer
+│   ├── index.mjs               # Tiered stream resolver aggregator
+│   ├── zokoanime.mjs           # Tier 1 ZokoAnime HLS extractor
+│   ├── justanime.mjs           # Tier 1 JustAnime HLS extractor
+│   ├── megaplay.mjs            # Tier 1 MegaPlay AES-256-CBC extractor
+│   ├── anikoto.mjs             # Tier 1 Anikoto extractor
+│   ├── shiro.mjs               # Tier 2 Shiro extractor
+│   ├── shonen.mjs              # Tier 2 Shonen extractor
+│   ├── allanime.mjs            # Tier 2 AllAnime extractor
+│   ├── hianime.mjs             # Tier 2 HiAnime HLS extractor
+│   ├── kickassanime.mjs        # Tier 2 KickAssAnime extractor
+│   ├── animeheaven.mjs         # Tier 2 AnimeHeaven extractor
+│   ├── vidsrc.mjs              # VidSrc Cinemeta embed resolver
+│   ├── match.mjs               # Multi-title scoring & tokenizer
+│   └── utils.mjs               # Shared HTTP, crypto & subtitle helpers
 ├── relay/
 │   ├── worker.mjs              # Cloudflare Worker relay script
 │   └── wrangler.toml           # Worker deployment configuration
@@ -468,8 +483,8 @@ ny-cli/
 │   ├── check-versions.mjs      # Repository-wide version assertion
 │   ├── check-bundle.mjs        # Production bundle verifier
 │   └── build-bundle.mjs        # Fallback UI bundler (esbuild)
-├── backend.mjs                 # Express 5 hardened API server
-├── cli-terminal.tsx            # React / Ink terminal user interface
+├── backend.mjs                 # Express 5 API server + AniZip/Kitsu/Nyaa
+├── cli-terminal.tsx            # React / Ink TUI entrypoint
 ├── cli-terminal-fallback.mjs   # Standalone bundled UI fallback
 ├── config.mjs                  # XDG configuration loader
 ├── dns.mjs                     # DNS-over-HTTPS (DoH) engine

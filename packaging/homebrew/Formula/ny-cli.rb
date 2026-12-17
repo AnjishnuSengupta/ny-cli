@@ -1,7 +1,7 @@
 class NyCli < Formula
   desc "Terminal anime streaming client with artwork display and cloud sync"
   homepage "https://github.com/AnjishnuSengupta/ny-cli"
-  url "https://registry.npmjs.org/@anjishnusengupta/ny-cli/-/ny-cli-7.1.0.tgz"
+  url "https://registry.npmjs.org/@anjishnusengupta/ny-cli/-/ny-cli-8.0.0.tgz"
   sha256 "REPLACE_WITH_ACTUAL_SHA256_ON_RELEASE"
   license "MIT"
 
@@ -17,7 +17,7 @@ class NyCli < Formula
 
   test do
     output = shell_output("#{bin}/ny-cli --version 2>&1")
-    assert_match "7.1.0", output
+    assert_match "8.0.0", output
   end
 end
 

@@ -142,11 +142,27 @@ async function testBackend(pkgVersion) {
   }
 }
 
-export async function runDoctor() {
-  console.log('ny-cli doctor');
-  console.log('=============');
+export async function runDoctor(options = {}) {
+  const jsonMode = Boolean(options.json);
+  const colorPref = options.color || 'auto';
+  const useColor =
+    !jsonMode &&
+    (colorPref === 'always' ||
+      (colorPref === 'auto' &&
+        Boolean(process.stdout.isTTY) &&
+        !(process.env.NO_COLOR && process.env.NO_COLOR !== '') &&
+        process.env.TERM !== 'dumb'));
+  const c = (code, txt) => (useColor ? `\x1b[${code}m${txt}\x1b[0m` : txt);
+  const log = (msg = '') => {
+    if (!jsonMode) console.log(msg);
+  };
+
+  log(c('1;35', '◈ ny-cli doctor'));
+  log(c('2', '─'.repeat(40)));
 
   let hasFatalError = false;
+  const checks = [];
+  const remediations = [];
 
   // 1. Package version
   let pkgVersion = 'unknown';
@@ -154,39 +170,41 @@ export async function runDoctor() {
     const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
     pkgVersion = pkg.version;
   } catch {}
-  console.log(`Package Version: ${pkgVersion}`);
+  log(`Package Version: ${pkgVersion}`);
 
   // 2. Node version
   const nodeVersion = process.version;
   const [major, minor] = process.versions.node.split('.').map(Number);
   const nodeSupported = major > 20 || (major === 20 && minor >= 18);
+  checks.push({ name: 'node', ok: nodeSupported, value: nodeVersion, required: '>=20.18.0' });
   if (nodeSupported) {
-    console.log(`Node.js:         ${nodeVersion} (supported: >=20.18.0)`);
+    log(`Node.js:         ${nodeVersion} ${c('32', '(supported: >=20.18.0)')}`);
   } else {
-    console.log(`Node.js:         ${nodeVersion} (UNSUPPORTED: needs >=20.18.0)`);
+    log(`Node.js:         ${nodeVersion} ${c('1;31', '(UNSUPPORTED: needs >=20.18.0)')}`);
+    remediations.push('Upgrade Node.js to >= 20.18.0');
     hasFatalError = true;
   }
 
   // 3. UI Runtime
   const uiRuntime = `node (${nodeVersion})`;
-  console.log(`UI Runtime:      ${uiRuntime}`);
+  log(`UI Runtime:      ${uiRuntime}`);
 
   // 4. Directories
   ensureDirs();
   const configWritable = isWritable(configDir);
   const stateWritable = isWritable(stateDir);
-  console.log(`Config Dir:      ${configDir} (${configWritable ? 'writable' : 'NOT WRITABLE'})`);
-  console.log(`State Dir:       ${stateDir} (${stateWritable ? 'writable' : 'NOT WRITABLE'})`);
+  checks.push({ name: 'configDir', ok: configWritable, path: configDir });
+  checks.push({ name: 'stateDir', ok: stateWritable, path: stateDir });
+  log(`Config Dir:      ${configDir} (${configWritable ? c('32', 'writable') : c('1;31', 'NOT WRITABLE')})`);
+  log(`State Dir:       ${stateDir} (${stateWritable ? c('32', 'writable') : c('1;31', 'NOT WRITABLE')})`);
   if (!configWritable || !stateWritable) {
     hasFatalError = true;
-    console.log(`  \x1b[1;33m[!] Permission issue: Directories are not writable.\x1b[0m`);
-    if (process.platform === 'win32') {
-      console.log(`  \x1b[1;36m[!] Fix by ensuring your Windows user account has Full Control over:\x1b[0m`);
-      console.log(`      ${configDir}`);
-      console.log(`      ${stateDir}`);
-    } else {
-      console.log(`  \x1b[1;36m[!] Fix by running: sudo chown -R $USER:$USER "${configDir}" "${stateDir}"\x1b[0m`);
-    }
+    const fix = process.platform === 'win32'
+      ? `Grant Full Control over "${configDir}" and "${stateDir}"`
+      : `sudo chown -R $USER:$USER "${configDir}" "${stateDir}"`;
+    remediations.push(fix);
+    log(`  ${c('1;33', '[!] Permission issue: Directories are not writable.')}`);
+    log(`  ${c('1;36', `[!] Fix: ${fix}`)}`);
   }
 
   // Check file permissions for sensitive files
@@ -195,6 +213,7 @@ export async function runDoctor() {
     { name: 'Auth credentials', path: authFile },
     { name: 'Watch history', path: historyFile },
   ];
+  const permissionWarnings = [];
   for (const item of sensitiveChecks) {
     if (fs.existsSync(item.path)) {
       try {
@@ -202,135 +221,157 @@ export async function runDoctor() {
         const mode = stat.mode & 0o777;
         const isLoose = (stat.mode & 0o077) !== 0;
         if (isLoose) {
-          console.log(`  WARNING: ${item.name} (${item.path}) has loose permissions (0${mode.toString(8)}), expected 0600!`);
+          const msg = `${item.name} (${item.path}) has loose permissions (0${mode.toString(8)}), expected 0600`;
+          permissionWarnings.push(msg);
+          log(`  ${c('33', `WARNING: ${msg}!`)}`);
         }
       } catch {}
     }
   }
+  const authConfigured = fs.existsSync(authFile) && fs.readFileSync(authFile, 'utf8').trim().length > 0;
+  checks.push({ name: 'auth', ok: true, configured: authConfigured, source: authConfigured ? 'file' : 'guest' });
 
   // 5. DNS Resolution & Layer Diagnostics
   const config = loadConfig();
   const dnsMode = config.dns || process.env.NY_DNS || 'cloudflare-doh';
-  console.log(`DNS Mode:        ${dnsMode}`);
+  log(`DNS Mode:        ${dnsMode}`);
 
-  console.log('\nChecking DNS Layers:');
+  log('\nChecking DNS Layers:');
   const testHost = 'cloudflare.com';
+  const dnsResults = {};
 
-  // Layer 1: DoH (1.1.1.1)
-  try {
-    const doh1 = await resolveDoH(testHost, 0, '1.1.1.1');
-    console.log(`  DoH (1.1.1.1):   PASS (${doh1[0]?.address})`);
-  } catch (err) {
-    recordLayerFailure('doh:1.1.1.1', err);
-    console.log(`  DoH (1.1.1.1):   FAIL (${err.message})`);
-  }
-
-  // Layer 2: DoH (8.8.8.8)
-  try {
-    const doh8 = await resolveDoH(testHost, 0, '8.8.8.8');
-    console.log(`  DoH (8.8.8.8):   PASS (${doh8[0]?.address})`);
-  } catch (err) {
-    recordLayerFailure('doh:8.8.8.8', err);
-    console.log(`  DoH (8.8.8.8):   FAIL (${err.message})`);
-  }
-
-  // Layer 3: UDP (Cloudflare)
-  try {
-    const udpRes = await resolveUdp(testHost, 0, ['1.1.1.1', '1.0.0.1']);
-    console.log(`  UDP (Cloudflare): PASS (${udpRes[0]?.address})`);
-  } catch (err) {
-    recordLayerFailure('udp:cloudflare', err);
-    console.log(`  UDP (Cloudflare): FAIL (${err.message})`);
+  for (const [label, fn] of [
+    ['doh_1_1_1_1', () => resolveDoH(testHost, 0, '1.1.1.1')],
+    ['doh_8_8_8_8', () => resolveDoH(testHost, 0, '8.8.8.8')],
+    ['udp_cloudflare', () => resolveUdp(testHost, 0, ['1.1.1.1', '1.0.0.1'])],
+  ]) {
+    try {
+      const res = await fn();
+      dnsResults[label] = { ok: true, address: res[0]?.address };
+      log(`  ${label.padEnd(16)} ${c('32', 'PASS')} (${res[0]?.address})`);
+    } catch (err) {
+      recordLayerFailure(label, err);
+      dnsResults[label] = { ok: false, error: err.message };
+      log(`  ${label.padEnd(16)} ${c('31', 'FAIL')} (${err.message})`);
+    }
   }
 
   // Configured resolution
   try {
     const dnsRes = await resolveHost(testHost, { mode: dnsMode });
-    console.log(`  Active (${dnsMode}): PASS via ${dnsRes.mode} (${dnsRes.address} in ${dnsRes.timeMs}ms)`);
+    dnsResults.active = { ok: true, mode: dnsRes.mode, address: dnsRes.address, timeMs: dnsRes.timeMs };
+    log(`  Active (${dnsMode}): ${c('32', 'PASS')} via ${dnsRes.mode} (${dnsRes.address} in ${dnsRes.timeMs}ms)`);
   } catch (err) {
-    console.log(`  Active (${dnsMode}): FAIL (${err.message})`);
+    dnsResults.active = { ok: false, mode: dnsMode, error: err.message };
+    log(`  Active (${dnsMode}): ${c('31', 'FAIL')} (${err.message})`);
     hasFatalError = true;
   }
+  checks.push({ name: 'dns', ok: Boolean(dnsResults.active?.ok), mode: dnsMode, layers: dnsResults });
 
   const failures = getLayerFailures();
   const failureEntries = Object.entries(failures);
   if (failureEntries.length > 0) {
-    console.log('  Failed DNS Layers (cached 60s cooldown):');
+    log('  Failed DNS Layers (cached 60s cooldown):');
     for (const [layer, info] of failureEntries) {
-      console.log(`    - ${layer}: ${info.error}`);
+      log(`    - ${layer}: ${info.error}`);
     }
   }
 
   // 6. Backend check
-  console.log('\nChecking Backend:');
+  log('\nChecking Backend:');
   const backendResult = await testBackend(pkgVersion);
+  checks.push({ name: 'backend', ...backendResult });
   if (backendResult.ok) {
-    console.log(`  Backend:       PASS - ${backendResult.message}`);
+    log(`  Backend:       ${c('32', 'PASS')} - ${backendResult.message}`);
   } else {
-    console.log(`  Backend:       FAIL - ${backendResult.message}`);
+    log(`  Backend:       ${c('31', 'FAIL')} - ${backendResult.message}`);
     hasFatalError = true;
   }
 
   // 7. Network Endpoints
-  console.log('\nChecking Network Endpoints:');
+  log('\nChecking Network Endpoints:');
   const anilistResult = await testEndpoint('https://graphql.anilist.co', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({ query: '{ Media(id: 1) { id } }' }),
   });
-  console.log(`  AniList:       ${anilistResult.message}`);
+  log(`  AniList:       ${anilistResult.message}`);
 
   const jikanResult = await testEndpoint('https://api.jikan.moe/v4/anime/1');
-  console.log(`  Jikan:         ${jikanResult.message}`);
+  log(`  Jikan:         ${jikanResult.message}`);
 
   const kitsuResult = await testEndpoint('https://kitsu.io/api/edge/anime?page[limit]=1');
-  console.log(`  Kitsu:         ${kitsuResult.message}`);
+  log(`  Kitsu:         ${kitsuResult.message}`);
 
   const anikotoResult = await testEndpoint('https://ani-koto-api-three.vercel.app/api');
-  console.log(`  AniKoto:       ${anikotoResult.message}`);
+  log(`  AniKoto:       ${anikotoResult.message}`);
 
+  const endpoints = { anilist: anilistResult, jikan: jikanResult, kitsu: kitsuResult, anikoto: anikotoResult };
   const anyMetadataOk = anilistResult.ok || jikanResult.ok || kitsuResult.ok || anikotoResult.ok;
   if (!anyMetadataOk) {
-    console.log('  WARNING: All external metadata providers failed (upstream outages).');
-    console.log('  NOTE: Local system is healthy, but anime discovery requires upstream recovery or a configured Relay.');
+    log('  WARNING: All external metadata providers failed (upstream outages).');
+    log('  NOTE: Local system is healthy, but anime discovery requires upstream recovery or a configured Relay.');
   }
 
   // Relay (if configured)
   const relayUrl = config.relayUrl || process.env.NY_RELAY_URL;
   if (!relayUrl) {
-    console.log('  Relay:         not configured (optional)');
+    log('  Relay:         not configured (optional)');
   } else {
     const relayResult = await testEndpoint(relayUrl);
-    console.log(`  Relay (${relayUrl}): ${relayResult.message}`);
+    endpoints.relay = relayResult;
+    log(`  Relay (${relayUrl}): ${relayResult.message}`);
     if (!relayResult.ok) {
       hasFatalError = true;
     }
   }
+  checks.push({ name: 'endpoints', ok: anyMetadataOk, details: endpoints });
 
   // 8. Media Tools
-  console.log('\nChecking Media Tools:');
+  log('\nChecking Media Tools:');
   const mpv = checkTool('mpv');
   const vlc = checkTool('vlc');
   const ffmpeg = checkTool('ffmpeg');
   const ytdlp = checkTool('yt-dlp');
   const webtorrent = checkTool('webtorrent');
+  const chafa = checkTool('chafa');
 
-  console.log(`  mpv:           ${mpv.present ? `installed (${mpv.info})` : 'not installed (recommended)'}`);
-  console.log(`  vlc:           ${vlc.present ? `installed (${vlc.info})` : 'not installed'}`);
-  console.log(`  ffmpeg:        ${ffmpeg.present ? `installed (${ffmpeg.info})` : 'not installed'}`);
-  console.log(`  yt-dlp:        ${ytdlp.present ? `installed (${ytdlp.info}) (optional)` : 'not installed (optional)'}`);
-  console.log(`  webtorrent:    ${webtorrent.present ? `installed (${webtorrent.info}) (optional, needed for torrents)` : 'not installed (optional, needed for torrents)'}`);
+  log(`  mpv:           ${mpv.present ? `installed (${mpv.info})` : 'not installed (recommended)'}`);
+  log(`  vlc:           ${vlc.present ? `installed (${vlc.info})` : 'not installed'}`);
+  log(`  ffmpeg:        ${ffmpeg.present ? `installed (${ffmpeg.info})` : 'not installed'}`);
+  log(`  chafa:         ${chafa.present ? `installed (${chafa.info}) (artwork)` : 'not installed (optional, artwork fallback used)'}`);
+  log(`  yt-dlp:        ${ytdlp.present ? `installed (${ytdlp.info}) (optional)` : 'not installed (optional)'}`);
+  log(`  webtorrent:    ${webtorrent.present ? `installed (${webtorrent.info}) (optional, needed for torrents)` : 'not installed (optional, needed for torrents)'}`);
 
   if (!mpv.present && !vlc.present) {
-    console.log('  WARNING: Neither mpv nor vlc was found. Playback will fail without a video player.');
+    remediations.push('Install mpv (recommended) or vlc for video playback');
+    log(`  ${c('33', 'WARNING: Neither mpv nor vlc was found. Playback will fail without a video player.')}`);
+  }
+  checks.push({
+    name: 'mediaTools',
+    ok: mpv.present || vlc.present,
+    tools: { mpv, vlc, ffmpeg, chafa, ytdlp, webtorrent },
+  });
+
+  if (jsonMode) {
+    console.log(JSON.stringify({
+      ok: !hasFatalError,
+      version: pkgVersion,
+      node: nodeVersion,
+      auth: { configured: authConfigured },
+      checks,
+      permissionWarnings,
+      remediations,
+    }, null, 2));
+    return hasFatalError ? 1 : 0;
   }
 
-  console.log('\n-----------------------------');
+  log('\n' + c('2', '─'.repeat(40)));
   if (hasFatalError) {
-    console.log('Doctor result: FAIL (one or more required checks failed)');
+    log(c('1;31', 'Doctor result: FAIL (one or more required checks failed)'));
     return 1;
   } else {
-    console.log('Doctor result: PASS (all required checks passed)');
+    log(c('1;32', 'Doctor result: PASS (all required checks passed)'));
     return 0;
   }
 }
@@ -345,10 +386,17 @@ function isMain() {
 }
 
 if (isMain()) {
-  runDoctor()
+  const args = process.argv.slice(2);
+  const json = args.includes('--json');
+  const colorArg = args.find((a) => a.startsWith('--color='))?.split('=')[1] || (args.includes('--no-color') ? 'never' : 'auto');
+  runDoctor({ json, color: colorArg })
     .then((code) => process.exit(code))
     .catch((err) => {
-      console.error('Doctor fatal error:', err);
+      if (json) {
+        console.error(JSON.stringify({ ok: false, error: { code: 'DOCTOR_FATAL', message: err.message } }));
+      } else {
+        console.error('Doctor fatal error:', err.message || err);
+      }
       process.exit(1);
     });
 }

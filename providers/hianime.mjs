@@ -1,5 +1,6 @@
 import { httpFetch } from '../net.mjs';
 import { findBestMatch } from './match.mjs';
+import { decodeOtakuEmbedPayload, normalizeSubtitleTracksList } from './utils.mjs';
 
 export const name = 'hianime';
 export const tier = 1;
@@ -194,74 +195,58 @@ export async function resolve(context) {
   const serversJson = await fetchJson(serversApi, `${BASE_URL}/watch/${match.slug}?ep=${epId}`, signal);
   const serversHtml = serversJson.html || '';
 
-  // Parse servers per-entry
+  // Parse servers per-entry and try up to 2 matching servers (preferring zokoanime)
   const serverEntries = parseServerEntries(serversHtml);
   const targetType = audioKind.toLowerCase();
-
-  const serverEntry = serverEntries.find(e => e.type === targetType && e.serverName.toLowerCase() === 'zokoanime') ||
-    serverEntries.find(e => e.type === targetType);
-
-  if (!serverEntry || !serverEntry.hash) {
+  const matchingServers = serverEntries.filter((e) => e.type === targetType && e.hash);
+  if (!matchingServers.length) {
     throw new Error(`HiAnime server not found for ${title} (mode: ${audioKind})`);
   }
 
-  const embedUrl = Buffer.from(serverEntry.hash, 'base64').toString('ascii');
+  matchingServers.sort((a, b) => {
+    const aPref = a.serverName.toLowerCase() === 'zokoanime' ? 0 : 1;
+    const bPref = b.serverName.toLowerCase() === 'zokoanime' ? 0 : 1;
+    return aPref - bPref;
+  });
 
+  const candidates = [];
+  let lastErr = null;
+  for (const serverEntry of matchingServers.slice(0, 2)) {
+    try {
+      const embedUrl = Buffer.from(serverEntry.hash, 'base64').toString('ascii');
+      if (!/^https?:\/\//i.test(embedUrl)) continue;
 
-  // 4. Fetch embed page and decrypt blob
-  const embedHtml = await fetchHtml(embedUrl, `${BASE_URL}/`, signal);
-  const pMatch = embedHtml.match(/window\.__P\s*=\s*"([^"]*)"/);
-  if (!pMatch) {
-    throw new Error(`HiAnime window.__P blob not found in embed for ${title}`);
-  }
+      const embedHtml = await fetchHtml(embedUrl, `${BASE_URL}/`, signal);
+      const pMatch = embedHtml.match(/window\.__P\s*=\s*["']([^"']*)["']/);
+      if (!pMatch) continue;
 
-  const pBase64 = pMatch[1];
-  const bytes = Buffer.from(pBase64, 'base64').toString('binary');
-  const key = "otaku-embed-v1";
-  let output = "";
-  for (let i = 0; i < bytes.length; i++) {
-    output += String.fromCharCode(bytes.charCodeAt(i) ^ key.charCodeAt(i % key.length));
-  }
+      const payload = decodeOtakuEmbedPayload(pMatch[1]);
+      if (!payload?.src) continue;
 
-  let payload;
-  try {
-    payload = JSON.parse(output);
-  } catch (e) {
-    throw new Error(`HiAnime decryption failed to parse JSON for ${title}`);
-  }
-
-  const streamUrl = payload.src;
-  if (!streamUrl) {
-    throw new Error(`HiAnime stream URL missing for ${title}`);
-  }
-
-  const subtitleTracks = [];
-  if (Array.isArray(payload.subtitles)) {
-    for (const t of payload.subtitles) {
-      if (t.src) {
-        subtitleTracks.push({
-          label: t.label || t.lang || 'Subtitle',
-          src: t.src,
-          default: !!t.default || t.lang === 'en' || /english/i.test(t.label || ''),
-        });
-      }
+      candidates.push({
+        url: payload.src,
+        type: 'hls',
+        isM3U8: true,
+        referer: embedUrl,
+        headers: {
+          'User-Agent': UA,
+          Referer: embedUrl,
+        },
+        subtitleTracks: normalizeSubtitleTracksList(payload.subtitles),
+        intro: payload.intro || null,
+        outro: payload.outro || null,
+        audioKind: targetType === 'dub' ? 'dub' : 'sub',
+        quality: 'HiAnime (HLS)',
+        provider: name,
+        tier,
+      });
+    } catch (e) {
+      lastErr = e;
     }
   }
 
-  return [
-    {
-      url: streamUrl,
-      type: 'hls',
-      referer: embedUrl,
-      headers: {
-        'User-Agent': UA,
-        'Referer': embedUrl,
-      },
-      subtitleTracks,
-      audioKind,
-      quality: 'HiAnime (HLS)',
-      provider: name,
-      tier,
-    },
-  ];
+  if (!candidates.length) {
+    throw lastErr || new Error(`HiAnime failed to extract playable stream for ${title}`);
+  }
+  return candidates;
 }

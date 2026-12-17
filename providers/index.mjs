@@ -1,50 +1,77 @@
-import * as senshi from './senshi.mjs';
-import * as hianime from './hianime.mjs';
-import * as anipub from './anipub.mjs';
-import * as owais from './owais.mjs';
+import * as zokoanime from './zokoanime.mjs';
+import * as justanime from './justanime.mjs';
+import * as megaplay from './megaplay.mjs';
+import * as anikoto from './anikoto.mjs';
+import * as shiro from './shiro.mjs';
+import * as shonen from './shonen.mjs';
 import * as allanime from './allanime.mjs';
-import * as anidb from './anidb.mjs';
+import * as hianime from './hianime.mjs';
+import * as kickassanime from './kickassanime.mjs';
+import * as animeheaven from './animeheaven.mjs';
 import * as vidsrc from './vidsrc.mjs';
 import { loadConfig } from '../config.mjs';
 
+const FAST_TIER1_NAMES = new Set(['zokoanime', 'justanime', 'megaplay', 'anikoto', 'shiro', 'shonen', 'allanime']);
+
 export const providers = [
-  senshi,
-  hianime,
-  anipub,
-  owais,
+  zokoanime,
+  justanime,
+  megaplay,
+  anikoto,
+  shiro,
+  shonen,
   allanime,
-  anidb,
+  hianime,
+  kickassanime,
+  animeheaven,
   vidsrc,
 ];
 
-const TIER1_ORDER = ['senshi', 'hianime', 'allanime', 'anidb'];
-const TIER2_ORDER = ['anipub', 'owais', 'vidsrc'];
+const PROVIDER_BONUSES = {
+  zokoanime: 20,
+  anikoto: 19,
+  megaplay: 18,
+  shiro: 18,
+  justanime: 17,
+  hianime: 16,
+  kickassanime: 15,
+  shonen: 14,
+  allanime: 13,
+  animeheaven: 10,
+  'anikoto-embed': 8,
+  vidsrc: 2,
+};
 
-function sortCandidates(list, tierOrder) {
-  return list.sort((a, b) => {
-    // 1. Provider priority
-    const pA = tierOrder.indexOf(a.provider);
-    const pB = tierOrder.indexOf(b.provider);
-    const idxA = pA === -1 ? 99 : pA;
-    const idxB = pB === -1 ? 99 : pB;
-    if (idxA !== idxB) return idxA - idxB;
+function getCandidateScore(c) {
+  let score = c.tier === 1 ? 100 : 10;
+  if (c.type === 'hls' || c.isM3U8) score += 50;
+  else if (c.type === 'mp4') score += 30;
+  else score += 5;
 
-    // 2. Type preference (HLS > MP4 > embed)
-    const typeScore = (t) => (t === 'hls' ? 3 : t === 'mp4' ? 2 : 1);
-    const scoreA = typeScore(a.type);
-    const scoreB = typeScore(b.type);
-    if (scoreA !== scoreB) return scoreB - scoreA;
+  if (Array.isArray(c.subtitleTracks) && c.subtitleTracks.length > 0) score += 15;
+  score += PROVIDER_BONUSES[c.provider] ?? 0;
+  return score;
+}
 
-    return 0;
-  });
+function dedupeAndSortCandidates(list) {
+  const scored = [...list].sort((a, b) => getCandidateScore(b) - getCandidateScore(a));
+  const seenUrls = new Set();
+  const deduped = [];
+  for (const item of scored) {
+    if (!item?.url || seenUrls.has(item.url)) continue;
+    seenUrls.add(item.url);
+    deduped.push(item);
+  }
+  return deduped;
 }
 
 /**
  * Runs a group of providers concurrently with an AbortController.
  * When the first provider succeeds, a 1.5s grace period collects any other
- * providers that finish promptly, then aborts the remaining ones.
+ * fast providers, then aborts stragglers.
  */
-async function resolveTierGroup(tierProviders, tierOrder, context, attempts) {
+async function resolveTierGroup(tierProviders, context, attempts) {
+  if (!tierProviders.length) return [];
   const controller = new AbortController();
   const parentSignal = context.signal;
   if (parentSignal) {
@@ -72,7 +99,6 @@ async function resolveTierGroup(tierProviders, tierOrder, context, attempts) {
         attempts.push({ provider: p.name, tier: p.tier, success: true, count: results.length, timeMs });
         collected.push(...results);
 
-        // Start grace period of 1.5 seconds after first provider returns candidates
         if (!firstResolved) {
           firstResolved = true;
           graceTimer = setTimeout(() => {
@@ -90,7 +116,7 @@ async function resolveTierGroup(tierProviders, tierOrder, context, attempts) {
         tier: p.tier,
         success: false,
         timeMs,
-        error: isAborted ? 'cancelled after first candidate' : (err.message || String(err)),
+        error: isAborted ? 'cancelled after fast match' : (err.message || String(err)),
       });
     }
   });
@@ -98,16 +124,14 @@ async function resolveTierGroup(tierProviders, tierOrder, context, attempts) {
   await Promise.allSettled(promises);
   if (graceTimer) clearTimeout(graceTimer);
 
-  return sortCandidates(collected, tierOrder);
+  return dedupeAndSortCandidates(collected);
 }
 
 /**
- * Standard resolve function across provider tiers.
- * Tier 1: Direct HLS / MP4 streams (senshi, hianime, allanime)
- * Tier 2: Web embeds (anipub, owais) — executed ONLY if Tier 1 returns 0 candidates.
- *
- * @param {import('../docs/providers-types.md').ResolveContext} context
- * @returns {Promise<{ candidates: Array<any>, attempts: Array<{ provider: string, tier: number, success: boolean, timeMs: number, error?: string }> }>}
+ * Multi-tier stream orchestrator modeled on nyanimev2:
+ * 1. Fast Tier 1 JSON/XOR/AES APIs (zokoanime, justanime, megaplay, anikoto, shiro, shonen, allanime)
+ * 2. HTML/scraper Tier 1 fallbacks (hianime, kickassanime, animeheaven) — if Stage 1 yields 0
+ * 3. Tier 2 web embeds (vidsrc) — if Stage 1 & 2 yield 0
  */
 export async function resolve(context) {
   const attempts = [];
@@ -115,47 +139,41 @@ export async function resolve(context) {
   const providerFlags = cfg?.providers || {};
 
   const isEnabled = (p) => providerFlags[p.name] !== false;
+  const recordDisabled = (list) => {
+    for (const p of list) {
+      attempts.push({
+        provider: p.name,
+        tier: p.tier,
+        success: false,
+        timeMs: 0,
+        error: 'disabled in config',
+      });
+    }
+  };
 
-  const tier1Providers = providers.filter(p => p.tier === 1 && isEnabled(p));
-  const tier2Providers = providers.filter(p => p.tier === 2 && isEnabled(p));
+  const fastTier1 = providers.filter((p) => p.tier === 1 && FAST_TIER1_NAMES.has(p.name));
+  const scraperTier1 = providers.filter((p) => p.tier === 1 && !FAST_TIER1_NAMES.has(p.name));
+  const tier2 = providers.filter((p) => p.tier === 2);
 
-  // Record disabled Tier 1 providers in attempts
-  for (const p of providers.filter(p => p.tier === 1 && !isEnabled(p))) {
-    attempts.push({
-      provider: p.name,
-      tier: p.tier,
-      success: false,
-      timeMs: 0,
-      error: 'disabled in config',
-    });
+  recordDisabled(fastTier1.filter((p) => !isEnabled(p)));
+  const fastCandidates = await resolveTierGroup(fastTier1.filter(isEnabled), context, attempts);
+  const directFast = fastCandidates.filter((c) => c.type !== 'embed');
+  if (directFast.length > 0) {
+    return { candidates: fastCandidates, attempts };
   }
 
-  // 1. Run Tier 1 providers concurrently with 1.5s grace period after first success
-  const tier1Candidates = await resolveTierGroup(tier1Providers, TIER1_ORDER, context, attempts);
-  if (tier1Candidates.length > 0) {
-    return { candidates: tier1Candidates, attempts };
+  recordDisabled(scraperTier1.filter((p) => !isEnabled(p)));
+  const scraperCandidates = await resolveTierGroup(scraperTier1.filter(isEnabled), context, attempts);
+  const combinedTier1 = dedupeAndSortCandidates([...fastCandidates, ...scraperCandidates]);
+  if (combinedTier1.length > 0) {
+    return { candidates: combinedTier1, attempts };
   }
 
-  // Record disabled Tier 2 providers in attempts (only when Tier 1 fails)
-  for (const p of providers.filter(p => p.tier === 2 && !isEnabled(p))) {
-    attempts.push({
-      provider: p.name,
-      tier: p.tier,
-      success: false,
-      timeMs: 0,
-      error: 'disabled in config',
-    });
-  }
-
-  // 2. Only if Tier 1 returned nothing, run Tier 2 (embeds)
-  const tier2Candidates = await resolveTierGroup(tier2Providers, TIER2_ORDER, context, attempts);
+  recordDisabled(tier2.filter((p) => !isEnabled(p)));
+  const tier2Candidates = await resolveTierGroup(tier2.filter(isEnabled), context, attempts);
   return { candidates: tier2Candidates, attempts };
 }
 
-
-/**
- * Backward compatibility helper for existing backend route.
- */
 export async function resolveStream(title, epNo, mode = 'sub', malId = null) {
   const context = {
     malId,

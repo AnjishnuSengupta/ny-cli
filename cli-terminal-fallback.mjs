@@ -1,18 +1,317 @@
 #!/usr/bin/env bun
 
 // cli-terminal.tsx
-import React, { useState, useEffect, useCallback, useRef } from "react";
-import { render, Box, Text, useInput, useApp, useStdout } from "ink";
-import TextInput from "ink-text-input";
-import Picture, { TerminalInfoProvider } from "ink-picture";
-import { spawn, spawnSync, execSync } from "node:child_process";
-import fs4 from "node:fs";
-import path3 from "node:path";
-import os2 from "node:os";
-import http from "node:http";
-import { EventEmitter } from "node:events";
-import crypto from "node:crypto";
+import path7 from "node:path";
 import { fileURLToPath } from "node:url";
+import React18 from "react";
+import { render } from "ink";
+import { TerminalInfoProvider } from "ink-picture";
+
+// src/tui/App.tsx
+import { EventEmitter as EventEmitter3 } from "node:events";
+import React17, { useCallback, useEffect as useEffect9, useRef as useRef5, useState as useState13 } from "react";
+import { Box as Box17, useApp, useInput as useInput10 } from "ink";
+
+// src/tui/theme.ts
+var NO_COLOR_MODE = Boolean(process.env.NO_COLOR && process.env.NO_COLOR !== "") || process.env.TERM === "dumb";
+var theme = {
+  sakura: NO_COLOR_MODE ? void 0 : "#F472B6",
+  pink: NO_COLOR_MODE ? void 0 : "#EC4899",
+  violet: NO_COLOR_MODE ? void 0 : "#8B5CF6",
+  purple: NO_COLOR_MODE ? void 0 : "#A855F7",
+  cyan: NO_COLOR_MODE ? void 0 : "#06B6D4",
+  blue: NO_COLOR_MODE ? void 0 : "#0EA5E9",
+  amber: NO_COLOR_MODE ? void 0 : "#F59E0B",
+  yellow: NO_COLOR_MODE ? void 0 : "#FBBF24",
+  mint: NO_COLOR_MODE ? void 0 : "#22C55E",
+  crimson: NO_COLOR_MODE ? void 0 : "#EF4444",
+  slate: NO_COLOR_MODE ? void 0 : "#6B7280",
+  silver: NO_COLOR_MODE ? void 0 : "#CBD5E1",
+  ink: NO_COLOR_MODE ? void 0 : "#F9FAFB"
+};
+var GRADIENT = ["#8B5CF6", "#0EA5E9", "#EC4899", "#F472B6"];
+var SAKURA_GRADIENT = ["#F472B6", "#C084FC", "#38BDF8", "#F472B6"];
+var ASCII_BANNER = [
+  "\u2588\u2588\u2588\u2557   \u2588\u2588\u2557\u2588\u2588\u2557   \u2588\u2588\u2557       \u2588\u2588\u2588\u2588\u2588\u2588\u2557\u2588\u2588\u2557     \u2588\u2588\u2557",
+  "\u2588\u2588\u2588\u2588\u2557  \u2588\u2588\u2551\u255A\u2588\u2588\u2557 \u2588\u2588\u2554\u255D      \u2588\u2588\u2554\u2550\u2550\u2550\u2550\u255D\u2588\u2588\u2551     \u2588\u2588\u2551",
+  "\u2588\u2588\u2554\u2588\u2588\u2557 \u2588\u2588\u2551 \u255A\u2588\u2588\u2588\u2588\u2554\u255D \u2588\u2588\u2588\u2588\u2588\u2557\u2588\u2588\u2551     \u2588\u2588\u2551     \u2588\u2588\u2551",
+  "\u2588\u2588\u2551\u255A\u2588\u2588\u2557\u2588\u2588\u2551  \u255A\u2588\u2588\u2554\u255D  \u255A\u2550\u2550\u2550\u2550\u255D\u2588\u2588\u2551     \u2588\u2588\u2551     \u2588\u2588\u2551",
+  "\u2588\u2588\u2551 \u255A\u2588\u2588\u2588\u2588\u2551   \u2588\u2588\u2551         \u255A\u2588\u2588\u2588\u2588\u2588\u2588\u2557\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2557\u2588\u2588\u2551",
+  "\u255A\u2550\u255D  \u255A\u2550\u2550\u2550\u255D   \u255A\u2550\u255D          \u255A\u2550\u2550\u2550\u2550\u2550\u255D\u255A\u2550\u2550\u2550\u2550\u2550\u2550\u255D\u255A\u2550\u255D"
+];
+var NEKO_ART = [
+  "   /\\_/\\   ",
+  "  ( o.o )  ",
+  "   > ^ <   "
+];
+var NEKO_MOODS = {
+  idle: "(=^\uFF65\u03C9\uFF65^=)",
+  happy: "(\uFF89\u25D5\u30EE\u25D5)\uFF89*:\uFF65\uFF9F\u2727",
+  loading: "(\u3064\u2727\u03C9\u2727)\u3064",
+  playing: "\u266A(\u250C\u30FB\u3002\u30FB)\u250C",
+  error: "(\uFF61\u2022\u0301\uFE3F\u2022\u0300\uFF61)",
+  bye: "(\u273F\u25E0\u203F\u25E0)"
+};
+var GLYPHS = {
+  brand: "\u2726",
+  bolt: "\u2726",
+  cursor: "\u25B8",
+  bullet: "\u25C6",
+  hollow: "\u25C7",
+  starFull: "\u2605",
+  starEmpty: "\u2606",
+  play: "\u25B6",
+  pause: "\u23F8",
+  download: "\u2B07",
+  check: "\u2713",
+  cross: "\u2715",
+  dotOn: "\u25CF",
+  dotOff: "\u25CB"
+};
+function blendHex(a, b, t) {
+  const clamp = Math.max(0, Math.min(1, t));
+  const parse = (c) => [
+    parseInt(c.slice(1, 3), 16),
+    parseInt(c.slice(3, 5), 16),
+    parseInt(c.slice(5, 7), 16)
+  ];
+  const [ar, ag, ab] = parse(a);
+  const [br, bg, bb] = parse(b);
+  const r = Math.round(ar + (br - ar) * clamp);
+  const g = Math.round(ag + (bg - ag) * clamp);
+  const blue = Math.round(ab + (bb - ab) * clamp);
+  return `#${[r, g, blue].map((n) => n.toString(16).padStart(2, "0")).join("")}`;
+}
+function gradientColor(index, total, stops = GRADIENT) {
+  if (NO_COLOR_MODE) return void 0;
+  if (total <= 1) return stops[0];
+  const t = Math.max(0, Math.min(1, index / (total - 1)));
+  const scaled = t * (stops.length - 1);
+  const idx = Math.min(Math.floor(scaled), stops.length - 2);
+  const local = scaled - idx;
+  return blendHex(stops[idx], stops[idx + 1], local);
+}
+function getAnimeDisplayTitle(a) {
+  if (!a) return "Untitled";
+  if (typeof a.name === "string" && a.name.trim()) return a.name.trim();
+  if (typeof a.title === "string" && a.title.trim()) return a.title.trim();
+  if (a.title && typeof a.title === "object") {
+    return a.title.english || a.title.romaji || a.title.userPreferred || a.title.native || "Untitled";
+  }
+  if (a.titles && typeof a.titles === "object") {
+    return a.titles.english || a.titles.romaji || a.titles.native || "Untitled";
+  }
+  if (typeof a.jname === "string" && a.jname.trim()) return a.jname.trim();
+  return "Untitled";
+}
+function renderScore(score) {
+  if (score === null || score === void 0 || isNaN(Number(score))) {
+    return { glyphs: "\u25CB\u25CB\u25CB\u25CB\u25CB", bar: "\u2591\u2591\u2591\u2591\u2591\u2591\u2591\u2591\u2591\u2591", text: "N/A" };
+  }
+  const s = Math.max(0, Math.min(100, Number(score)));
+  const outOf5 = s / 100 * 5;
+  const full = Math.floor(outOf5);
+  const half = outOf5 - full >= 0.4 ? 1 : 0;
+  const empty = Math.max(0, 5 - full - half);
+  const glyphs = "\u2605".repeat(full) + (half ? "\u25D0" : "") + "\u2606".repeat(empty);
+  const barLen = 10;
+  const filledBar = Math.round(s / 100 * barLen);
+  const bar = "\u2588".repeat(filledBar) + "\u2591".repeat(barLen - filledBar);
+  return { glyphs, bar, text: `${Math.round(s)}%` };
+}
+function formatTimeUntilAiring(seconds) {
+  if (!seconds || seconds <= 0) return "airing soon";
+  const d = Math.floor(seconds / 86400);
+  const h = Math.floor(seconds % 86400 / 3600);
+  const m = Math.floor(seconds % 3600 / 60);
+  if (d > 0) return `in ${d}d ${h}h`;
+  if (h > 0) return `in ${h}h ${m}m`;
+  return `in ${m}m`;
+}
+function wrapText(str, maxLen) {
+  if (!str) return [];
+  const clean = str.replace(/<[^>]+>/g, "").replace(/\r\n/g, "\n").replace(/\n+/g, " ").replace(/\s+/g, " ").trim();
+  const words = clean.split(" ");
+  const lines = [];
+  let cur = "";
+  for (const w of words) {
+    if (!w) continue;
+    if (cur.length + w.length + (cur ? 1 : 0) <= maxLen) {
+      cur = cur ? `${cur} ${w}` : w;
+    } else {
+      if (cur) lines.push(cur);
+      if (w.length > maxLen) {
+        let rem = w;
+        while (rem.length > maxLen) {
+          lines.push(rem.slice(0, maxLen));
+          rem = rem.slice(maxLen);
+        }
+        cur = rem;
+      } else {
+        cur = w;
+      }
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+function truncate(str, maxLen) {
+  if (!str) return "";
+  if (maxLen <= 3) return str.slice(0, maxLen);
+  return str.length > maxLen ? `${str.slice(0, maxLen - 1)}\u2026` : str;
+}
+
+// src/tui/hooks/useTerminalSize.ts
+import { useState, useEffect } from "react";
+import { useStdout } from "ink";
+function computeLayout(cols, rows) {
+  const safeCols = Math.max(40, cols || 80);
+  const safeRows = Math.max(16, rows || 24);
+  const contentWidth = Math.max(38, safeCols - 2);
+  let mode = "compact";
+  if (safeCols >= 104 && safeRows >= 24) mode = "wide";
+  else if (safeCols >= 76 && safeRows >= 20) mode = "medium";
+  const showHeroBanner = safeCols >= 52 && safeRows >= 22;
+  const showInspector = mode !== "compact";
+  const gap = showInspector ? 2 : 0;
+  const rightPaneWidth = mode === "wide" ? Math.min(52, Math.max(36, Math.floor(contentWidth * 0.44))) : mode === "medium" ? Math.min(38, Math.max(28, Math.floor(contentWidth * 0.4))) : contentWidth;
+  const leftPaneWidth = showInspector ? Math.max(32, contentWidth - rightPaneWidth - gap) : contentWidth;
+  const artworkWidth = mode === "wide" ? 28 : mode === "medium" ? 20 : Math.min(24, contentWidth - 4);
+  const artworkHeight = mode === "wide" ? safeRows >= 32 ? 12 : 10 : mode === "medium" ? 8 : 7;
+  const headerRows = showHeroBanner ? safeRows >= 27 ? 8 : 7 : 1;
+  const footerRows = 2;
+  const usableRows = Math.max(12, safeRows - 1);
+  const paneHeight = Math.max(8, usableRows - headerRows - footerRows);
+  const listRows = Math.max(5, paneHeight - 4);
+  return {
+    cols: safeCols,
+    rows: safeRows,
+    mode,
+    showHeroBanner,
+    showInspector,
+    contentWidth,
+    leftPaneWidth,
+    rightPaneWidth,
+    artworkWidth,
+    artworkHeight,
+    listRows,
+    paneHeight
+  };
+}
+function useTerminalSize() {
+  const { stdout } = useStdout();
+  const [size, setSize] = useState(() => ({
+    cols: stdout.columns || 80,
+    rows: stdout.rows || 24
+  }));
+  useEffect(() => {
+    let timer = null;
+    const onResize = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        setSize({
+          cols: stdout.columns || 80,
+          rows: stdout.rows || 24
+        });
+      }, 40);
+    };
+    stdout.on("resize", onResize);
+    return () => {
+      if (timer) clearTimeout(timer);
+      stdout.off("resize", onResize);
+    };
+  }, [stdout]);
+  return computeLayout(size.cols, size.rows);
+}
+
+// src/services/api.ts
+var defaultPort = process.env.NY_PORT || "43201";
+var API_BASE = process.env.NYCLI_API_BASE || `http://127.0.0.1:${defaultPort}`;
+async function getJson(apiPath) {
+  const res = await fetch(`${API_BASE}${apiPath}`, {
+    signal: AbortSignal.timeout(25e3)
+  });
+  const text = await res.text();
+  let body;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    const snippet = text.slice(0, 120).replace(/\s+/g, " ").trim();
+    throw new Error(`Non-JSON response (HTTP ${res.status}): ${snippet || "(empty response)"}`);
+  }
+  if (!res.ok || body?.success === false) {
+    const err = new Error(body?.error || body?.message || `HTTP ${res.status}`);
+    err.attempts = body?.data?.attempts || body?.attempts || [];
+    throw err;
+  }
+  return body?.data !== void 0 ? body.data : body;
+}
+async function fetchHomeFeed() {
+  try {
+    const data = await getJson("/api/aniwatch?action=home");
+    return {
+      trending: data?.trendingAnimes || data?.trending || [],
+      popular: data?.mostPopularAnimes || data?.popular || [],
+      spotlight: data?.spotlightAnimes || data?.spotlight || []
+    };
+  } catch {
+    try {
+      const b = await getJson("/api/aniwatch?action=browse&category=trending&page=1");
+      return { trending: b?.animes || [], popular: [], spotlight: [] };
+    } catch {
+      return { trending: [], popular: [], spotlight: [] };
+    }
+  }
+}
+async function fetchAnimeInfo(id) {
+  return await getJson(`/api/aniwatch?action=info&id=${encodeURIComponent(id)}`);
+}
+async function searchAnime(query, page = 1) {
+  const data = await getJson(`/api/aniwatch?action=search&q=${encodeURIComponent(query)}&page=${page}`);
+  return data?.animes || (Array.isArray(data) ? data : []);
+}
+var imageUrlCache = /* @__PURE__ */ new Map();
+async function getAnimeImageUrl(title) {
+  const cacheKey = title.toLowerCase().trim();
+  if (!cacheKey) return null;
+  if (imageUrlCache.has(cacheKey)) {
+    return imageUrlCache.get(cacheKey) || null;
+  }
+  try {
+    const backendResults = await searchAnime(title, 1);
+    const hit = backendResults.find((a) => Boolean(a?.poster || a?.artwork));
+    const poster = hit?.poster || hit?.artwork;
+    if (poster) {
+      imageUrlCache.set(cacheKey, poster);
+      return poster;
+    }
+  } catch {
+  }
+  try {
+    const searchQuery = encodeURIComponent(title.split(" ").slice(0, 3).join(" "));
+    const response = await fetch(
+      `https://api.jikan.moe/v4/anime?q=${searchQuery}&order_by=members&sort=desc&limit=1&sfw=true`,
+      { signal: AbortSignal.timeout(4e3) }
+    );
+    if (response.ok) {
+      const data = await response.json();
+      const anime = data?.data?.[0];
+      const imageUrl = anime?.images?.jpg?.large_image_url || anime?.images?.jpg?.image_url;
+      if (imageUrl) {
+        imageUrlCache.set(cacheKey, imageUrl);
+        return imageUrl;
+      }
+    }
+  } catch {
+  }
+  return null;
+}
+
+// src/services/storage.ts
+import crypto from "node:crypto";
+import fs3 from "node:fs";
+import os3 from "node:os";
+import path3 from "node:path";
 
 // paths.mjs
 import os from "node:os";
@@ -20,36 +319,42 @@ import path from "node:path";
 import fs from "node:fs";
 var home = os.homedir();
 function resolvePlatformDirs(platform = process.platform, env = process.env, customHome = os.homedir()) {
-  let config, state, data;
+  let config, state, data, cache;
   if (platform === "win32") {
     const appData = (env.APPDATA || (customHome ? path.win32.join(customHome, "AppData", "Roaming") : "")).replace(/\//g, "\\");
     const localAppData = (env.LOCALAPPDATA || (customHome ? path.win32.join(customHome, "AppData", "Local") : "")).replace(/\//g, "\\");
     config = appData ? `${appData}\\ny-cli` : "ny-cli";
     state = localAppData ? `${localAppData}\\ny-cli` : "ny-cli";
     data = localAppData ? `${localAppData}\\ny-cli` : "ny-cli";
+    cache = localAppData ? `${localAppData}\\ny-cli\\cache` : "ny-cli\\cache";
   } else if (platform === "darwin") {
     const appSupport = path.join(customHome, "Library", "Application Support", "ny-cli");
     config = appSupport;
     state = path.join(appSupport, "state");
     data = path.join(appSupport, "data");
+    cache = path.join(customHome, "Library", "Caches", "ny-cli");
   } else {
     config = env.XDG_CONFIG_HOME ? path.join(env.XDG_CONFIG_HOME, "ny-cli") : path.join(customHome, ".config", "ny-cli");
     state = env.XDG_STATE_HOME ? path.join(env.XDG_STATE_HOME, "ny-cli") : path.join(customHome, ".local", "state", "ny-cli");
     data = env.XDG_DATA_HOME ? path.join(env.XDG_DATA_HOME, "ny-cli") : path.join(customHome, ".local", "share", "ny-cli");
+    cache = env.XDG_CACHE_HOME ? path.join(env.XDG_CACHE_HOME, "ny-cli") : path.join(customHome, ".cache", "ny-cli");
   }
-  return { configDir: config, stateDir: state, dataDir: data };
+  return { configDir: config, stateDir: state, dataDir: data, cacheDir: cache };
 }
 var defaultDirs = resolvePlatformDirs();
 var configDir = defaultDirs.configDir;
 var stateDir = defaultDirs.stateDir;
 var dataDir = defaultDirs.dataDir;
+var cacheDir = defaultDirs.cacheDir;
 var configFile = path.join(configDir, "config.json");
 var settingsFile = path.join(configDir, "settings.json");
 var authFile = path.join(configDir, "auth");
 var pidFile = path.join(stateDir, "ny-cli.pid");
 var logFile = path.join(stateDir, "backend.log");
 var historyFile = path.join(dataDir, "history");
+var myListFile = path.join(dataDir, "my-list.json");
 var anime4kDir = path.join(dataDir, "anime4k");
+var artworkCacheDir = path.join(cacheDir, "artwork");
 var sessionsDir = path.join(stateDir, "sessions");
 var progressFile = path.join(dataDir, "progress");
 function getSudoTargetUser() {
@@ -108,7 +413,7 @@ function migrateLegacyPaths(customHome = home, customTargetDirs = null) {
 function ensureDirs() {
   const targetUser = getSudoTargetUser();
   const dirMode = process.platform === "win32" ? 511 : 448;
-  for (const dir of [configDir, stateDir, dataDir, anime4kDir, sessionsDir]) {
+  for (const dir of [configDir, stateDir, dataDir, cacheDir, artworkCacheDir, anime4kDir, sessionsDir]) {
     try {
       if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true, mode: dirMode });
@@ -196,24 +501,35 @@ ensureSecureAuthFile();
 
 // config.mjs
 import fs2 from "node:fs";
+import os2 from "node:os";
+import path2 from "node:path";
 var VALID_DNS_MODES = ["system", "cloudflare-udp", "cloudflare-doh"];
 var VALID_PLAYERS = ["auto", "mpv", "vlc"];
 var VALID_SKIP_MODES = ["off", "chapters", "auto"];
+var VALID_ANIME4K_MODES = ["A", "B", "C", "A+A", "B+B", "C+A"];
 var DEFAULT_CONFIG = {
   relayUrl: "",
   proxyUrl: "",
   dns: "cloudflare-doh",
   player: "auto",
   skipMode: "off",
+  anime4k: false,
+  anime4kMode: "A",
+  animations: true,
   adultFilter: true,
+  downloadDir: "",
   providers: {
-    senshi: true,
+    zokoanime: true,
+    justanime: true,
+    megaplay: true,
+    anikoto: true,
+    shiro: true,
+    shonen: true,
+    allanime: true,
     hianime: true,
-    vidsrc: true,
-    anipub: false,
-    owais: false,
-    allanime: false,
-    anidb: false
+    kickassanime: true,
+    animeheaven: true,
+    vidsrc: true
   }
 };
 var cachedConfig = null;
@@ -248,109 +564,240 @@ function sanitizeUrl(str) {
     return "";
   }
 }
-function loadConfig(options = { reload: false }) {
-  if (cachedConfig && !options.reload) {
-    return cachedConfig;
-  }
-  ensureDirs();
-  let fileContent = {};
-  if (fs2.existsSync(configFile)) {
-    try {
-      const raw = fs2.readFileSync(configFile, "utf8");
-      fileContent = JSON.parse(raw);
-      if (typeof fileContent !== "object" || fileContent === null || Array.isArray(fileContent)) {
-        console.warn(`[config] warning: ${configFile} must be a JSON object, using defaults`);
-        fileContent = {};
-      }
-    } catch (err) {
-      console.warn(`[config] error reading ${configFile}: ${err.message}, using defaults`);
-      fileContent = {};
+function parseBoolEnv(val) {
+  const norm = String(val).trim().toLowerCase();
+  return norm !== "0" && norm !== "false" && norm !== "no" && norm !== "off";
+}
+function readJsonObject(filePath, label) {
+  if (!fs2.existsSync(filePath)) return {};
+  try {
+    const raw = fs2.readFileSync(filePath, "utf8");
+    const parsed = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      console.warn(`[config] warning: ${label} (${filePath}) must be a JSON object, ignoring`);
+      return {};
     }
+    return parsed;
+  } catch (err) {
+    console.warn(`[config] error reading ${filePath}: ${err.message}, ignoring`);
+    return {};
   }
+}
+function getDefaultDownloadDir() {
+  return path2.join(os2.homedir(), "Downloads", "ny-cli");
+}
+function loadConfigWithSources(options = {}) {
+  const overrides = options.overrides || {};
+  ensureDirs();
+  const fileContent = readJsonObject(configFile, "config.json");
+  const legacySettings = readJsonObject(settingsFile, "settings.json");
   const result = {
     relayUrl: DEFAULT_CONFIG.relayUrl,
     proxyUrl: DEFAULT_CONFIG.proxyUrl,
     dns: DEFAULT_CONFIG.dns,
     player: DEFAULT_CONFIG.player,
     skipMode: DEFAULT_CONFIG.skipMode,
+    anime4k: DEFAULT_CONFIG.anime4k,
+    anime4kMode: DEFAULT_CONFIG.anime4kMode,
+    animations: DEFAULT_CONFIG.animations,
+    adultFilter: DEFAULT_CONFIG.adultFilter,
+    downloadDir: DEFAULT_CONFIG.downloadDir,
     providers: { ...DEFAULT_CONFIG.providers }
   };
-  if (fileContent.relayUrl !== void 0) {
-    if (typeof fileContent.relayUrl === "string") {
-      result.relayUrl = sanitizeUrl(fileContent.relayUrl);
+  const sources = {
+    relayUrl: "default",
+    proxyUrl: "default",
+    dns: "default",
+    player: "default",
+    skipMode: "default",
+    anime4k: "default",
+    anime4kMode: "default",
+    animations: "default",
+    adultFilter: "default",
+    downloadDir: "default",
+    providers: {
+      hianime: "default",
+      allanime: "default",
+      vidsrc: "default"
+    }
+  };
+  const pickFileVal = (key) => {
+    if (fileContent[key] !== void 0) return { val: fileContent[key], src: "config.json" };
+    if (legacySettings[key] !== void 0) return { val: legacySettings[key], src: "settings.json" };
+    return null;
+  };
+  const fileRelay = pickFileVal("relayUrl");
+  if (fileRelay) {
+    if (typeof fileRelay.val === "string") {
+      result.relayUrl = sanitizeUrl(fileRelay.val);
+      sources.relayUrl = fileRelay.src;
     } else {
-      console.warn(`[config] invalid relayUrl in config (expected string): ${fileContent.relayUrl}`);
+      console.warn(`[config] invalid relayUrl in config (expected string): ${fileRelay.val}`);
     }
   }
   if (process.env.NY_RELAY_URL !== void 0) {
     result.relayUrl = sanitizeUrl(process.env.NY_RELAY_URL);
+    sources.relayUrl = "env:NY_RELAY_URL";
   }
-  if (fileContent.proxyUrl !== void 0) {
-    if (typeof fileContent.proxyUrl === "string") {
-      result.proxyUrl = sanitizeUrl(fileContent.proxyUrl);
+  const fileProxy = pickFileVal("proxyUrl");
+  if (fileProxy) {
+    if (typeof fileProxy.val === "string") {
+      result.proxyUrl = sanitizeUrl(fileProxy.val);
+      sources.proxyUrl = fileProxy.src;
     } else {
-      console.warn(`[config] invalid proxyUrl in config (expected string): ${fileContent.proxyUrl}`);
+      console.warn(`[config] invalid proxyUrl in config (expected string): ${fileProxy.val}`);
     }
   }
-  const envProxy = process.env.NY_PROXY_URL || process.env.NY_PROXY || process.env.HTTPS_PROXY || process.env.HTTP_PROXY || process.env.https_proxy || process.env.http_proxy;
-  if (envProxy) {
-    result.proxyUrl = sanitizeUrl(envProxy);
+  const proxyEnvEntry = [
+    ["NY_PROXY_URL", process.env.NY_PROXY_URL],
+    ["NY_PROXY", process.env.NY_PROXY],
+    ["HTTPS_PROXY", process.env.HTTPS_PROXY],
+    ["HTTP_PROXY", process.env.HTTP_PROXY],
+    ["https_proxy", process.env.https_proxy],
+    ["http_proxy", process.env.http_proxy]
+  ].find(([, v]) => Boolean(v));
+  if (proxyEnvEntry) {
+    result.proxyUrl = sanitizeUrl(proxyEnvEntry[1]);
+    sources.proxyUrl = `env:${proxyEnvEntry[0]}`;
   }
-  if (fileContent.dns !== void 0) {
-    if (typeof fileContent.dns === "string" && VALID_DNS_MODES.includes(fileContent.dns.toLowerCase())) {
-      result.dns = fileContent.dns.toLowerCase();
+  const fileDns = pickFileVal("dns");
+  if (fileDns) {
+    if (typeof fileDns.val === "string" && VALID_DNS_MODES.includes(fileDns.val.toLowerCase())) {
+      result.dns = fileDns.val.toLowerCase();
+      sources.dns = fileDns.src;
     } else {
-      console.warn(`[config] invalid dns mode '${fileContent.dns}', valid options: ${VALID_DNS_MODES.join(", ")}`);
+      console.warn(`[config] invalid dns mode '${fileDns.val}', valid options: ${VALID_DNS_MODES.join(", ")}`);
     }
   }
   if (process.env.NY_DNS) {
     const envDns = process.env.NY_DNS.trim().toLowerCase();
     if (VALID_DNS_MODES.includes(envDns)) {
       result.dns = envDns;
+      sources.dns = "env:NY_DNS";
     } else {
       console.warn(`[config] invalid NY_DNS env '${process.env.NY_DNS}', valid options: ${VALID_DNS_MODES.join(", ")}`);
     }
   }
-  if (fileContent.player !== void 0) {
-    if (typeof fileContent.player === "string" && VALID_PLAYERS.includes(fileContent.player.toLowerCase())) {
-      result.player = fileContent.player.toLowerCase();
+  const filePlayer = pickFileVal("player");
+  if (filePlayer) {
+    if (typeof filePlayer.val === "string" && VALID_PLAYERS.includes(filePlayer.val.toLowerCase())) {
+      result.player = filePlayer.val.toLowerCase();
+      sources.player = filePlayer.src;
     } else {
-      console.warn(`[config] invalid player '${fileContent.player}', valid options: ${VALID_PLAYERS.join(", ")}`);
+      console.warn(`[config] invalid player '${filePlayer.val}', valid options: ${VALID_PLAYERS.join(", ")}`);
     }
   }
-  if (fileContent.skipMode !== void 0) {
-    if (typeof fileContent.skipMode === "string" && VALID_SKIP_MODES.includes(fileContent.skipMode.toLowerCase())) {
-      result.skipMode = fileContent.skipMode.toLowerCase();
-    } else {
-      console.warn(`[config] invalid skipMode '${fileContent.skipMode}', valid options: ${VALID_SKIP_MODES.join(", ")}`);
+  if (process.env.NY_PLAYER) {
+    const envPlayer = process.env.NY_PLAYER.trim().toLowerCase();
+    if (VALID_PLAYERS.includes(envPlayer)) {
+      result.player = envPlayer;
+      sources.player = "env:NY_PLAYER";
     }
   }
-  if (fileContent.providers !== void 0) {
-    if (typeof fileContent.providers === "object" && fileContent.providers !== null && !Array.isArray(fileContent.providers)) {
-      for (const [key, val] of Object.entries(fileContent.providers)) {
+  if (overrides.player && VALID_PLAYERS.includes(String(overrides.player).toLowerCase())) {
+    result.player = String(overrides.player).toLowerCase();
+    sources.player = "flag:--player";
+  }
+  const fileSkip = pickFileVal("skipMode");
+  if (fileSkip) {
+    if (typeof fileSkip.val === "string" && VALID_SKIP_MODES.includes(fileSkip.val.toLowerCase())) {
+      result.skipMode = fileSkip.val.toLowerCase();
+      sources.skipMode = fileSkip.src;
+    } else {
+      console.warn(`[config] invalid skipMode '${fileSkip.val}', valid options: ${VALID_SKIP_MODES.join(", ")}`);
+    }
+  }
+  if (process.env.NY_SKIP_MODE) {
+    const envSkip = process.env.NY_SKIP_MODE.trim().toLowerCase();
+    if (VALID_SKIP_MODES.includes(envSkip)) {
+      result.skipMode = envSkip;
+      sources.skipMode = "env:NY_SKIP_MODE";
+    }
+  }
+  if (overrides.skipMode && VALID_SKIP_MODES.includes(String(overrides.skipMode).toLowerCase())) {
+    result.skipMode = String(overrides.skipMode).toLowerCase();
+    sources.skipMode = "flag:--skip";
+  }
+  const fileA4k = pickFileVal("anime4k");
+  if (fileA4k && typeof fileA4k.val === "boolean") {
+    result.anime4k = fileA4k.val;
+    sources.anime4k = fileA4k.src;
+  }
+  if (process.env.NY_ANIME4K !== void 0) {
+    result.anime4k = parseBoolEnv(process.env.NY_ANIME4K);
+    sources.anime4k = "env:NY_ANIME4K";
+  }
+  const fileA4kMode = pickFileVal("anime4kMode");
+  if (fileA4kMode && typeof fileA4kMode.val === "string" && VALID_ANIME4K_MODES.includes(fileA4kMode.val)) {
+    result.anime4kMode = fileA4kMode.val;
+    sources.anime4kMode = fileA4kMode.src;
+  }
+  if (process.env.NY_ANIME4K_MODE && VALID_ANIME4K_MODES.includes(process.env.NY_ANIME4K_MODE.trim())) {
+    result.anime4kMode = process.env.NY_ANIME4K_MODE.trim();
+    sources.anime4kMode = "env:NY_ANIME4K_MODE";
+  }
+  const fileAnim = pickFileVal("animations");
+  if (fileAnim && typeof fileAnim.val === "boolean") {
+    result.animations = fileAnim.val;
+    sources.animations = fileAnim.src;
+  }
+  if (process.env.NY_NO_ANIMATIONS !== void 0 && process.env.NY_NO_ANIMATIONS !== "") {
+    result.animations = !parseBoolEnv(process.env.NY_NO_ANIMATIONS);
+    sources.animations = "env:NY_NO_ANIMATIONS";
+  } else if (process.env.NO_COLOR !== void 0 && process.env.NO_COLOR !== "") {
+    result.animations = false;
+    sources.animations = "env:NO_COLOR";
+  }
+  const fileAdult = pickFileVal("adultFilter");
+  if (fileAdult) {
+    if (typeof fileAdult.val === "boolean") {
+      result.adultFilter = fileAdult.val;
+      sources.adultFilter = fileAdult.src;
+    } else {
+      console.warn(`[config] invalid adultFilter (expected boolean): ${fileAdult.val}`);
+    }
+  }
+  if (process.env.NY_ADULT_FILTER !== void 0) {
+    result.adultFilter = parseBoolEnv(process.env.NY_ADULT_FILTER);
+    sources.adultFilter = "env:NY_ADULT_FILTER";
+  }
+  const fileDlDir = pickFileVal("downloadDir");
+  if (fileDlDir && typeof fileDlDir.val === "string" && fileDlDir.val.trim()) {
+    result.downloadDir = fileDlDir.val.trim();
+    sources.downloadDir = fileDlDir.src;
+  }
+  if (process.env.NY_DOWNLOAD_DIR) {
+    result.downloadDir = process.env.NY_DOWNLOAD_DIR.trim();
+    sources.downloadDir = "env:NY_DOWNLOAD_DIR";
+  }
+  if (overrides.downloadDir) {
+    result.downloadDir = String(overrides.downloadDir).trim();
+    sources.downloadDir = "flag:--out";
+  }
+  const rawProviders = fileContent.providers ?? legacySettings.providers;
+  const provSource = fileContent.providers !== void 0 ? "config.json" : legacySettings.providers !== void 0 ? "settings.json" : null;
+  if (rawProviders !== void 0) {
+    if (typeof rawProviders === "object" && rawProviders !== null && !Array.isArray(rawProviders)) {
+      for (const [key, val] of Object.entries(rawProviders)) {
         if (typeof val === "boolean") {
           result.providers[key] = val;
+          sources.providers[key] = provSource;
         } else {
           console.warn(`[config] invalid providers.${key} (expected boolean): ${val}`);
         }
       }
     } else {
-      console.warn(`[config] invalid providers in config (expected object)`);
+      console.warn("[config] invalid providers in config (expected object)");
     }
-  }
-  result.adultFilter = DEFAULT_CONFIG.adultFilter;
-  if (fileContent.adultFilter !== void 0) {
-    if (typeof fileContent.adultFilter === "boolean") {
-      result.adultFilter = fileContent.adultFilter;
-    } else {
-      console.warn(`[config] invalid adultFilter (expected boolean): ${fileContent.adultFilter}`);
-    }
-  }
-  if (process.env.NY_ADULT_FILTER !== void 0) {
-    result.adultFilter = process.env.NY_ADULT_FILTER !== "0" && process.env.NY_ADULT_FILTER.toLowerCase() !== "false";
   }
   cachedConfig = result;
-  return result;
+  return { config: result, sources };
+}
+function loadConfig(options = { reload: false }) {
+  if (cachedConfig && !options.reload && !options.overrides) {
+    return cachedConfig;
+  }
+  return loadConfigWithSources(options).config;
 }
 function saveConfig(updates = {}) {
   const current = loadConfig({ reload: true });
@@ -374,9 +821,1249 @@ function saveConfig(updates = {}) {
   return merged;
 }
 
+// src/services/storage.ts
+var DEFAULT_SETTINGS = {
+  player: "auto",
+  skipMode: "off",
+  anime4k: false,
+  anime4kMode: "A",
+  animations: true,
+  downloadDir: "",
+  providers: {
+    zokoanime: true,
+    justanime: true,
+    megaplay: true,
+    anikoto: true,
+    shiro: true,
+    shonen: true,
+    allanime: true,
+    hianime: true,
+    kickassanime: true,
+    animeheaven: true,
+    vidsrc: true
+  }
+};
+function loadAppSettings() {
+  try {
+    const cfg = loadConfig({ reload: true });
+    return {
+      player: ["auto", "mpv", "vlc"].includes(cfg.player) ? cfg.player : "auto",
+      skipMode: ["off", "chapters", "auto"].includes(cfg.skipMode) ? cfg.skipMode : "off",
+      anime4k: Boolean(cfg.anime4k),
+      anime4kMode: ["A", "B", "C", "A+A", "B+B", "C+A"].includes(cfg.anime4kMode) ? cfg.anime4kMode : "A",
+      animations: cfg.animations !== void 0 ? Boolean(cfg.animations) : true,
+      downloadDir: cfg.downloadDir || "",
+      providers: {
+        ...DEFAULT_SETTINGS.providers,
+        ...cfg.providers || {}
+      }
+    };
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+function saveAppSettings(next) {
+  try {
+    saveConfig({
+      player: next.player,
+      skipMode: next.skipMode,
+      anime4k: next.anime4k,
+      anime4kMode: next.anime4kMode,
+      animations: next.animations,
+      downloadDir: next.downloadDir,
+      providers: next.providers
+    });
+  } catch {
+  }
+}
+function getEffectiveDownloadDir(settings) {
+  return settings?.downloadDir?.trim() || getDefaultDownloadDir();
+}
+function getLocalEpisodePath(animeTitle, epNo, settings) {
+  const safeTitle = (animeTitle || "Anime").replace(/[^a-zA-Z0-9_\-]/g, "_");
+  return path3.join(getEffectiveDownloadDir(settings), safeTitle, `${safeTitle}_Ep${epNo}.mp4`);
+}
+function isEpisodeDownloaded(animeTitle, epNo, settings) {
+  try {
+    return fs3.existsSync(getLocalEpisodePath(animeTitle, epNo, settings));
+  } catch {
+    return false;
+  }
+}
+function getArtworkCachePath(url) {
+  ensureDirs();
+  const hash = crypto.createHash("sha1").update(url).digest("hex");
+  return path3.join(artworkCacheDir, `${hash}.jpg`);
+}
+function isAnime4kInstalled() {
+  try {
+    return fs3.existsSync(path3.join(anime4kDir, "Anime4K_Clamp_Highlights.glsl"));
+  } catch {
+    return false;
+  }
+}
+function getAnime4kShaders(mode) {
+  const sep = os3.platform() === "win32" ? ";" : ":";
+  const s = (name) => path3.join(anime4kDir, name);
+  const presets = {
+    A: ["Anime4K_Clamp_Highlights.glsl", "Anime4K_Restore_CNN_M.glsl", "Anime4K_Upscale_CNN_x2_M.glsl", "Anime4K_AutoDownscalePre_x2.glsl", "Anime4K_AutoDownscalePre_x4.glsl", "Anime4K_Upscale_CNN_x2_S.glsl"],
+    B: ["Anime4K_Clamp_Highlights.glsl", "Anime4K_Restore_CNN_Soft_M.glsl", "Anime4K_Upscale_CNN_x2_M.glsl", "Anime4K_AutoDownscalePre_x2.glsl", "Anime4K_AutoDownscalePre_x4.glsl", "Anime4K_Upscale_CNN_x2_S.glsl"],
+    C: ["Anime4K_Clamp_Highlights.glsl", "Anime4K_Upscale_Denoise_CNN_x2_M.glsl", "Anime4K_AutoDownscalePre_x2.glsl", "Anime4K_AutoDownscalePre_x4.glsl", "Anime4K_Upscale_CNN_x2_S.glsl"],
+    "A+A": ["Anime4K_Clamp_Highlights.glsl", "Anime4K_Restore_CNN_M.glsl", "Anime4K_Upscale_CNN_x2_M.glsl", "Anime4K_Restore_CNN_S.glsl", "Anime4K_AutoDownscalePre_x2.glsl", "Anime4K_AutoDownscalePre_x4.glsl", "Anime4K_Upscale_CNN_x2_S.glsl"],
+    "B+B": ["Anime4K_Clamp_Highlights.glsl", "Anime4K_Restore_CNN_Soft_M.glsl", "Anime4K_Upscale_CNN_x2_M.glsl", "Anime4K_AutoDownscalePre_x2.glsl", "Anime4K_AutoDownscalePre_x4.glsl", "Anime4K_Restore_CNN_Soft_S.glsl", "Anime4K_Upscale_CNN_x2_S.glsl"],
+    "C+A": ["Anime4K_Clamp_Highlights.glsl", "Anime4K_Upscale_Denoise_CNN_x2_M.glsl", "Anime4K_AutoDownscalePre_x2.glsl", "Anime4K_AutoDownscalePre_x4.glsl", "Anime4K_Restore_CNN_S.glsl", "Anime4K_Upscale_CNN_x2_S.glsl"]
+  };
+  return (presets[mode] || presets.A).map(s).join(sep);
+}
+function isLoggedIn() {
+  try {
+    if (!fs3.existsSync(authFile)) return false;
+    const lines = fs3.readFileSync(authFile, "utf8").trim().split("\n");
+    return lines.length >= 2 && Boolean(lines[0]) && Boolean(lines[1]);
+  } catch {
+    return false;
+  }
+}
+function getUsername() {
+  try {
+    if (!fs3.existsSync(authFile)) return "";
+    return fs3.readFileSync(authFile, "utf8").trim().split("\n")[0] || "";
+  } catch {
+    return "";
+  }
+}
+function getToken() {
+  try {
+    if (!fs3.existsSync(authFile)) return "";
+    return fs3.readFileSync(authFile, "utf8").trim().split("\n")[1] || "";
+  } catch {
+    return "";
+  }
+}
+function saveAuth(username, token, idToken, refreshToken) {
+  ensureDirs();
+  const content = `${username}
+${token}
+${idToken || ""}
+${refreshToken || ""}
+`;
+  fs3.writeFileSync(authFile, content, { mode: 384 });
+  ensureSecureAuthFile();
+}
+function logoutAuth() {
+  try {
+    if (fs3.existsSync(authFile)) fs3.unlinkSync(authFile);
+  } catch {
+  }
+}
+function getHistory() {
+  try {
+    if (!fs3.existsSync(historyFile)) return [];
+    const content = fs3.readFileSync(historyFile, "utf8");
+    return content.trim().split("\n").filter(Boolean).map((line) => {
+      const parts = line.split("|");
+      return {
+        id: parts[0],
+        title: parts[1],
+        episode: parseInt(parts[2], 10) || 1,
+        timestamp: parseInt(parts[3], 10) || Date.now(),
+        category: parts[4] === "dub" ? "dub" : "sub",
+        watchTime: parseFloat(parts[5]) || 0,
+        duration: parseFloat(parts[6]) || 0,
+        totalEpisodes: parseInt(parts[7], 10) || 0
+      };
+    }).filter((h) => h.id && h.title && h.id !== "undefined" && h.title !== "undefined");
+  } catch {
+    return [];
+  }
+}
+function writeHistoryList(entries) {
+  ensureDirs();
+  const content = entries.slice(0, 50).map((h) => `${h.id}|${h.title}|${h.episode}|${h.timestamp}|${h.category}|${h.watchTime || 0}|${h.duration || 0}|${h.totalEpisodes || 0}`).join("\n");
+  fs3.writeFileSync(historyFile, content, { mode: 384 });
+  try {
+    fs3.chmodSync(historyFile, 384);
+  } catch {
+  }
+}
+function saveToHistory(entry) {
+  try {
+    const existing = getHistory().filter((h) => h.id !== entry.id);
+    writeHistoryList([entry, ...existing]);
+  } catch {
+  }
+}
+function getWatchProgress(animeId, episode) {
+  try {
+    if (!fs3.existsSync(progressFile)) return null;
+    const progress = JSON.parse(fs3.readFileSync(progressFile, "utf8"));
+    return progress[`${animeId}:${episode}`] || null;
+  } catch {
+    return null;
+  }
+}
+function getWatchPercentage(watchTime, duration) {
+  if (!duration || duration <= 0) return 0;
+  return Math.min(100, Math.round(watchTime / duration * 100));
+}
+function getMyList() {
+  try {
+    if (!fs3.existsSync(myListFile)) return [];
+    const data = JSON.parse(fs3.readFileSync(myListFile, "utf8"));
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+function addToMyList(item) {
+  const list = getMyList().filter((i) => i.id !== item.id);
+  const next = [item, ...list];
+  try {
+    ensureDirs();
+    fs3.writeFileSync(myListFile, JSON.stringify(next, null, 2), { mode: 384 });
+    try {
+      fs3.chmodSync(myListFile, 384);
+    } catch {
+    }
+  } catch {
+  }
+  return next;
+}
+function removeFromMyList(id) {
+  const next = getMyList().filter((i) => i.id !== id);
+  try {
+    fs3.writeFileSync(myListFile, JSON.stringify(next, null, 2), { mode: 384 });
+    try {
+      fs3.chmodSync(myListFile, 384);
+    } catch {
+    }
+  } catch {
+  }
+  return next;
+}
+function isInMyList(id) {
+  return getMyList().some((i) => i.id === id);
+}
+
+// bin/lib/cloud-sync.mjs
+import fs4 from "node:fs";
+import crypto2 from "node:crypto";
+import http from "node:http";
+import { spawn } from "node:child_process";
+function getFirebaseClientConfig() {
+  return {
+    apiKey: Buffer.from("QUl6YVN5QWZ3T19jLV9CYmtpSTBOY2lwVHZHSXlhX1IxRVl5eVRJ", "base64").toString("utf8"),
+    authDomain: Buffer.from("bnlhbmltZS10ZWNoLmZpcmViYXNlYXBwLmNvbQ==", "base64").toString("utf8"),
+    projectId: Buffer.from("bnlhbmltZS10ZWNo", "base64").toString("utf8"),
+    storageBucket: Buffer.from("bnlhbmltZS10ZWNoLmZpcmViYXNlc3RvcmFnZS5hcHA=", "base64").toString("utf8"),
+    messagingSenderId: Buffer.from("Njc3NDA3MTg0OTU1", "base64").toString("utf8"),
+    appId: Buffer.from("MTo2Nzc0MDcxODQ5NTU6d2ViOmIzY2M1MDk1ZTgzOGM5MDE3ZTI0MWU=", "base64").toString("utf8")
+  };
+}
+function getNyanimeApiBases() {
+  const envBase = process.env.NYANIME_API_URL ? String(process.env.NYANIME_API_URL).replace(/\/+$/, "") : "";
+  return [...new Set([
+    envBase,
+    "https://www.nyanime.qd.je",
+    "https://nyanime.qzz.io",
+    "https://nyanime-5nwv.onrender.com"
+  ].filter(Boolean))];
+}
+function readAuthState(filePath = authFile) {
+  try {
+    if (!fs4.existsSync(filePath)) return { username: "", uid: "", idToken: "", refreshToken: "" };
+    const lines = fs4.readFileSync(filePath, "utf8").trim().split("\n");
+    return {
+      username: lines[0] || "",
+      uid: lines[1] || "",
+      idToken: lines[2] || "",
+      refreshToken: lines[3] || ""
+    };
+  } catch {
+    return { username: "", uid: "", idToken: "", refreshToken: "" };
+  }
+}
+function writeAuthState(username, uid, idToken = "", refreshToken = "", filePath = authFile) {
+  ensureDirs();
+  const content = `${username || "User"}
+${uid || ""}
+${idToken || ""}
+${refreshToken || ""}
+`;
+  fs4.writeFileSync(filePath, content, { mode: 384 });
+  ensureSecureFiles();
+}
+function readHistoryFile(filePath = historyFile) {
+  try {
+    if (!fs4.existsSync(filePath)) return [];
+    const content = fs4.readFileSync(filePath, "utf8");
+    return content.trim().split("\n").filter(Boolean).map((line) => {
+      const parts = line.split("|");
+      return {
+        id: parts[0],
+        title: parts[1],
+        episode: parseInt(parts[2], 10) || 1,
+        timestamp: parseInt(parts[3], 10) || Date.now(),
+        category: parts[4] === "dub" ? "dub" : "sub",
+        watchTime: parseFloat(parts[5]) || 0,
+        duration: parseFloat(parts[6]) || 0,
+        totalEpisodes: parseInt(parts[7], 10) || 0
+      };
+    }).filter((h) => h.id && h.title && h.id !== "undefined" && h.title !== "undefined");
+  } catch {
+    return [];
+  }
+}
+function writeHistoryFile(entries, filePath = historyFile) {
+  ensureDirs();
+  const content = entries.slice(0, 50).map((h) => `${h.id}|${h.title}|${h.episode}|${h.timestamp}|${h.category}|${h.watchTime || 0}|${h.duration || 0}|${h.totalEpisodes || 0}`).join("\n");
+  fs4.writeFileSync(filePath, content, { mode: 384 });
+  try {
+    fs4.chmodSync(filePath, 384);
+  } catch {
+  }
+}
+function syncProgressFileFromHistory(entries, filePath = progressFile) {
+  try {
+    ensureDirs();
+    let progress = {};
+    if (fs4.existsSync(filePath)) {
+      progress = JSON.parse(fs4.readFileSync(filePath, "utf8")) || {};
+    }
+    let dirty = false;
+    for (const h of entries) {
+      if (h.watchTime > 0 && h.duration > 0) {
+        const key = `${h.id}:${h.episode}`;
+        const prev = progress[key];
+        if (!prev || (h.timestamp || 0) >= (prev.updated || 0)) {
+          progress[key] = {
+            watchTime: h.watchTime,
+            duration: h.duration,
+            updated: h.timestamp || Date.now()
+          };
+          dirty = true;
+        }
+      }
+    }
+    if (dirty) {
+      fs4.writeFileSync(filePath, JSON.stringify(progress, null, 2), { mode: 384 });
+      try {
+        fs4.chmodSync(filePath, 384);
+      } catch {
+      }
+    }
+  } catch {
+  }
+}
+function extractIdsFromEntry(entry) {
+  const rawId = String(entry?.id || entry?.animeSlug || "").trim();
+  const anilistMatch = rawId.match(/^anilist::(\d+)$/i);
+  const malMatch = rawId.match(/^mal::(\d+)$/i);
+  const plainNum = /^\d+$/.test(rawId) ? parseInt(rawId, 10) : 0;
+  let anilistId = Number(entry?.anilistId) || (anilistMatch ? parseInt(anilistMatch[1], 10) : 0);
+  const malId = Number(entry?.malId) || (malMatch ? parseInt(malMatch[1], 10) : 0);
+  if (!anilistId && plainNum > 0) {
+    anilistId = plainNum;
+  }
+  return { rawId, anilistId, malId };
+}
+function normalizeTitleKey(title) {
+  return String(title || "").toLowerCase().replace(/[^a-z0-9]+/g, "").trim();
+}
+function buildHistoryMatchKeys(entry) {
+  const keys = [];
+  const { rawId, anilistId, malId } = extractIdsFromEntry(entry);
+  if (rawId) keys.push(`id:${rawId.toLowerCase()}`);
+  if (anilistId > 0) {
+    keys.push(`anilist:${anilistId}`);
+    keys.push(`num:${anilistId}`);
+  }
+  if (malId > 0) {
+    keys.push(`mal:${malId}`);
+    keys.push(`num:${malId}`);
+  }
+  const titleKey = normalizeTitleKey(entry?.title);
+  if (titleKey.length >= 4) {
+    keys.push(`title:${titleKey}`);
+  }
+  return [...new Set(keys)];
+}
+function decodeFirestoreValue(val) {
+  if (!val || typeof val !== "object") return val;
+  if ("nullValue" in val) return null;
+  if ("stringValue" in val) return val.stringValue;
+  if ("booleanValue" in val) return Boolean(val.booleanValue);
+  if ("integerValue" in val) return Number(val.integerValue);
+  if ("doubleValue" in val) return Number(val.doubleValue);
+  if ("timestampValue" in val) return val.timestampValue;
+  if ("arrayValue" in val) {
+    return Array.isArray(val.arrayValue?.values) ? val.arrayValue.values.map(decodeFirestoreValue) : [];
+  }
+  if ("mapValue" in val) {
+    const out = {};
+    const fields = val.mapValue?.fields || {};
+    for (const [k, v] of Object.entries(fields)) {
+      out[k] = decodeFirestoreValue(v);
+    }
+    return out;
+  }
+  return null;
+}
+function encodeFirestoreValue(val) {
+  if (val === null || val === void 0) return { nullValue: null };
+  if (val instanceof Date) return { timestampValue: val.toISOString() };
+  if (typeof val === "boolean") return { booleanValue: val };
+  if (typeof val === "number") {
+    if (!Number.isFinite(val)) return { integerValue: "0" };
+    return Number.isInteger(val) ? { integerValue: String(val) } : { doubleValue: val };
+  }
+  if (typeof val === "string") return { stringValue: val };
+  if (Array.isArray(val)) {
+    return { arrayValue: { values: val.map((v) => encodeFirestoreValue(v)) } };
+  }
+  if (typeof val === "object") {
+    if (typeof val.__timestampIso === "string") {
+      return { timestampValue: val.__timestampIso };
+    }
+    const fields = {};
+    for (const [k, v] of Object.entries(val)) {
+      if (v !== void 0) fields[k] = encodeFirestoreValue(v);
+    }
+    return { mapValue: { fields } };
+  }
+  return { stringValue: String(val) };
+}
+function parseEpochMs(val) {
+  if (!val) return 0;
+  if (typeof val === "number") {
+    if (!Number.isFinite(val) || val <= 0) return 0;
+    return val > 1e11 ? val : Math.round(val * 1e3);
+  }
+  if (typeof val === "string") {
+    const n = Number(val);
+    if (Number.isFinite(n) && n > 0) return n > 1e11 ? n : Math.round(n * 1e3);
+    const parsed = Date.parse(val);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  }
+  if (typeof val === "object" && typeof val.toDate === "function") {
+    const ms = val.toDate().getTime();
+    return Number.isFinite(ms) ? ms : 0;
+  }
+  return 0;
+}
+function normalizeCloudHistoryRecord(item) {
+  if (!item || typeof item !== "object") return null;
+  const numericId = Number(item.animeId) || 0;
+  const rawSlug = typeof item.animeSlug === "string" ? item.animeSlug.trim() : "";
+  const explicitId = typeof item.id === "string" ? item.id.trim() : "";
+  let id = "";
+  if (rawSlug) {
+    id = /^\d+$/.test(rawSlug) ? `anilist::${rawSlug}` : rawSlug;
+  } else if (explicitId) {
+    id = /^\d+$/.test(explicitId) ? `anilist::${explicitId}` : explicitId;
+  } else if (numericId > 0) {
+    id = item.anilistId ? `anilist::${item.anilistId}` : `mal::${numericId}`;
+  }
+  const title = typeof item.animeTitle === "string" && item.animeTitle.trim() || typeof item.title === "string" && item.title.trim() || (numericId > 0 ? `Anime #${numericId}` : "");
+  if (!id || !title) return null;
+  const lastWatchedMs = parseEpochMs(item.lastWatched);
+  const rawTsNum = Number(item.timestamp);
+  let timestampMs = lastWatchedMs;
+  if (!timestampMs) {
+    timestampMs = Number.isFinite(rawTsNum) && rawTsNum >= 1e11 ? rawTsNum : Date.now();
+  }
+  let watchTime = Number(item.watchTime) || 0;
+  if (!watchTime && Number.isFinite(rawTsNum) && rawTsNum > 0 && rawTsNum < 1e9) {
+    watchTime = rawTsNum;
+  }
+  const parsedDuration = Number(item.duration) || 0;
+  const progressPct = Number(item.progress) || 0;
+  if (!watchTime && progressPct > 0 && parsedDuration > 0) {
+    watchTime = Math.round(progressPct / 100 * parsedDuration);
+  }
+  const { anilistId, malId } = extractIdsFromEntry({
+    id,
+    anilistId: item.anilistId,
+    malId: item.malId || (!rawSlug.startsWith("anilist::") && numericId > 0 ? numericId : 0)
+  });
+  return {
+    id,
+    title,
+    episode: Math.max(1, Number(item.episodeNum || item.episodeId || item.episode) || 1),
+    timestamp: timestampMs,
+    category: item.category === "dub" ? "dub" : "sub",
+    watchTime,
+    duration: parsedDuration,
+    totalEpisodes: Number(item.totalEpisodes) || 0,
+    ...anilistId > 0 ? { anilistId } : {},
+    ...malId > 0 ? { malId } : {}
+  };
+}
+function preferCanonicalId(idA, idB) {
+  const a = String(idA || "");
+  const b = String(idB || "");
+  if (a.startsWith("anilist::") && !b.startsWith("anilist::")) return a;
+  if (b.startsWith("anilist::") && !a.startsWith("anilist::")) return b;
+  return a || b;
+}
+function isNewerOrFurther(candidate, current) {
+  const cTs = Number(candidate?.timestamp) || 0;
+  const curTs = Number(current?.timestamp) || 0;
+  if (Math.abs(cTs - curTs) > 2e3) {
+    return cTs > curTs;
+  }
+  const cEp = Number(candidate?.episode) || 1;
+  const curEp = Number(current?.episode) || 1;
+  if (cEp !== curEp) return cEp > curEp;
+  const cWt = Number(candidate?.watchTime) || 0;
+  const curWt = Number(current?.watchTime) || 0;
+  if (cWt !== curWt) return cWt > curWt;
+  return cTs > curTs;
+}
+function mergeTwoEntries(base, winner, fallback) {
+  return {
+    id: preferCanonicalId(winner.id, fallback.id),
+    title: winner.title && !/^Anime #\d+$/.test(winner.title) ? winner.title : fallback.title || winner.title,
+    episode: winner.episode || fallback.episode || 1,
+    timestamp: Math.max(Number(winner.timestamp) || 0, Number(fallback.timestamp) || 0) || Date.now(),
+    category: winner.category || fallback.category || "sub",
+    watchTime: winner.watchTime ?? fallback.watchTime ?? 0,
+    duration: winner.duration || fallback.duration || 0,
+    totalEpisodes: Math.max(Number(winner.totalEpisodes) || 0, Number(fallback.totalEpisodes) || 0),
+    ...winner.anilistId || fallback.anilistId ? { anilistId: winner.anilistId || fallback.anilistId } : {},
+    ...winner.malId || fallback.malId ? { malId: winner.malId || fallback.malId } : {}
+  };
+}
+function reconcileHistoryLists(localEntries = [], cloudEntries = []) {
+  const entries = [];
+  const keyToIdx = /* @__PURE__ */ new Map();
+  const registerEntry = (entry) => {
+    const idx = entries.length;
+    entries.push({ ...entry });
+    for (const key of buildHistoryMatchKeys(entry)) {
+      if (!keyToIdx.has(key)) keyToIdx.set(key, idx);
+    }
+    return idx;
+  };
+  const findMatchIdx = (entry) => {
+    for (const key of buildHistoryMatchKeys(entry)) {
+      if (keyToIdx.has(key)) return keyToIdx.get(key);
+    }
+    return -1;
+  };
+  for (const local of localEntries) {
+    if (!local?.id || !local?.title) continue;
+    const matchIdx = findMatchIdx(local);
+    if (matchIdx < 0) {
+      registerEntry(local);
+    } else {
+      const existing = entries[matchIdx];
+      const useLocal = isNewerOrFurther(local, existing);
+      entries[matchIdx] = useLocal ? mergeTwoEntries(existing, local, existing) : mergeTwoEntries(local, existing, local);
+      for (const key of buildHistoryMatchKeys(entries[matchIdx])) keyToIdx.set(key, matchIdx);
+    }
+  }
+  let pulledFromCloud = 0;
+  const matchedLocalIndices = /* @__PURE__ */ new Set();
+  for (const cloud of cloudEntries) {
+    if (!cloud?.id || !cloud?.title) continue;
+    const matchIdx = findMatchIdx(cloud);
+    if (matchIdx < 0) {
+      const newIdx = registerEntry(cloud);
+      matchedLocalIndices.add(newIdx);
+      pulledFromCloud++;
+    } else {
+      matchedLocalIndices.add(matchIdx);
+      const local = entries[matchIdx];
+      if (isNewerOrFurther(cloud, local)) {
+        entries[matchIdx] = mergeTwoEntries(local, cloud, local);
+        for (const key of buildHistoryMatchKeys(entries[matchIdx])) keyToIdx.set(key, matchIdx);
+        pulledFromCloud++;
+      } else {
+        entries[matchIdx] = mergeTwoEntries(cloud, local, cloud);
+        for (const key of buildHistoryMatchKeys(entries[matchIdx])) keyToIdx.set(key, matchIdx);
+      }
+    }
+  }
+  const cloudByMatchIdx = /* @__PURE__ */ new Map();
+  for (const cloud of cloudEntries) {
+    const idx = findMatchIdx(cloud);
+    if (idx >= 0 && !cloudByMatchIdx.has(idx)) cloudByMatchIdx.set(idx, cloud);
+  }
+  const toPushToCloud = [];
+  entries.forEach((entry, idx) => {
+    const cloudMatch = cloudByMatchIdx.get(idx);
+    if (!cloudMatch) {
+      toPushToCloud.push(entry);
+    } else if (isNewerOrFurther(entry, cloudMatch)) {
+      toPushToCloud.push(entry);
+    }
+  });
+  const merged = entries.map((e) => ({
+    id: e.id,
+    title: e.title,
+    episode: Number(e.episode) || 1,
+    timestamp: Number(e.timestamp) || Date.now(),
+    category: e.category === "dub" ? "dub" : "sub",
+    watchTime: Number(e.watchTime) || 0,
+    duration: Number(e.duration) || 0,
+    totalEpisodes: Number(e.totalEpisodes) || 0,
+    ...e.anilistId ? { anilistId: e.anilistId } : {},
+    ...e.malId ? { malId: e.malId } : {}
+  })).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+  toPushToCloud.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+  return { merged, pulledFromCloud, toPushToCloud };
+}
+function makeTimeoutSignal(ms) {
+  return typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(ms) : void 0;
+}
+async function isOnline(fetchImpl = globalThis.fetch) {
+  try {
+    const response = await fetchImpl("https://www.google.com/generate_204", {
+      method: "HEAD",
+      signal: makeTimeoutSignal(3e3)
+    });
+    return Boolean(response?.ok);
+  } catch {
+    return false;
+  }
+}
+async function refreshFirebaseIdToken(options = {}) {
+  const { auth = readAuthState(), fetchImpl = globalThis.fetch, persist = true } = options;
+  if (!auth.refreshToken || !auth.uid) return auth.idToken || "";
+  const { apiKey } = getFirebaseClientConfig();
+  try {
+    const response = await fetchImpl(`https://securetoken.googleapis.com/v1/token?key=${apiKey}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(auth.refreshToken)}`,
+      signal: makeTimeoutSignal(5e3)
+    });
+    if (!response.ok) return auth.idToken || "";
+    const data = await response.json();
+    if (data?.id_token) {
+      if (persist) {
+        writeAuthState(auth.username || "User", auth.uid, data.id_token, data.refresh_token || auth.refreshToken);
+      }
+      return data.id_token;
+    }
+  } catch {
+  }
+  return auth.idToken || "";
+}
+function buildCloudHeaders(uid, idToken) {
+  const headers = {
+    "Content-Type": "application/json",
+    "X-Firebase-UID": uid
+  };
+  if (idToken) {
+    headers["Authorization"] = `Bearer ${idToken}`;
+  }
+  return headers;
+}
+function getFirestoreUserUrl(uid) {
+  const { projectId, apiKey } = getFirebaseClientConfig();
+  return `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/users/${encodeURIComponent(uid)}?key=${apiKey}`;
+}
+async function fetchWithTokenRefresh({ url, method = "GET", body, uid, idToken, auth, fetchImpl = globalThis.fetch, timeoutMs = 6e3 }) {
+  let tokenToUse = idToken || auth?.idToken || "";
+  let response = await fetchImpl(url, {
+    method,
+    headers: buildCloudHeaders(uid, tokenToUse),
+    ...body !== void 0 ? { body } : {},
+    signal: makeTimeoutSignal(timeoutMs)
+  });
+  if (response.status === 401 && auth?.refreshToken) {
+    const freshToken = await refreshFirebaseIdToken({ auth, fetchImpl });
+    if (freshToken && freshToken !== tokenToUse) {
+      tokenToUse = freshToken;
+      response = await fetchImpl(url, {
+        method,
+        headers: buildCloudHeaders(uid, freshToken),
+        ...body !== void 0 ? { body } : {},
+        signal: makeTimeoutSignal(timeoutMs)
+      });
+    }
+  }
+  return { response, idToken: tokenToUse };
+}
+async function verifyFirebaseUser(firebaseUid, explicitIdToken, options = {}) {
+  const { fetchImpl = globalThis.fetch, apiBases = getNyanimeApiBases() } = options;
+  const auth = readAuthState();
+  let idToken = explicitIdToken || auth.idToken || "";
+  for (const base of apiBases) {
+    try {
+      const res = await fetchWithTokenRefresh({
+        url: `${base}/api/cli/me`,
+        method: "GET",
+        uid: firebaseUid,
+        idToken,
+        auth,
+        fetchImpl,
+        timeoutMs: 5e3
+      });
+      idToken = res.idToken;
+      if (res.response.ok) {
+        const data = await res.response.json();
+        if (data?.valid) {
+          return {
+            valid: true,
+            username: data.username || "User",
+            photoUrl: data.photoUrl || void 0
+          };
+        }
+      }
+    } catch {
+    }
+  }
+  if (!idToken && auth.refreshToken) {
+    idToken = await refreshFirebaseIdToken({ auth, fetchImpl });
+  }
+  if (!idToken) return { valid: false };
+  try {
+    const response = await fetchImpl(getFirestoreUserUrl(firebaseUid), {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${idToken}`
+      },
+      signal: makeTimeoutSignal(5e3)
+    });
+    if (!response.ok) return { valid: false };
+    const data = await response.json();
+    if (data?.fields) {
+      const username = data.fields.username?.stringValue || data.fields.displayName?.stringValue || data.fields.email?.stringValue?.split("@")[0] || "User";
+      const photoUrl = data.fields.avatar?.stringValue || data.fields.photoURL?.stringValue || data.fields.photoUrl?.stringValue || data.fields.avatarUrl?.stringValue || data.fields.profilePicture?.stringValue;
+      return { valid: true, username, photoUrl };
+    }
+  } catch {
+  }
+  return { valid: false };
+}
+async function fetchCloudHistoryFromFirestore({ uid, auth, fetchImpl = globalThis.fetch }) {
+  let idToken = auth.idToken || "";
+  if (!idToken && auth.refreshToken) {
+    idToken = await refreshFirebaseIdToken({ auth, fetchImpl });
+  }
+  if (!idToken) return null;
+  const url = getFirestoreUserUrl(uid);
+  let res = await fetchImpl(url, {
+    method: "GET",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
+    signal: makeTimeoutSignal(6e3)
+  });
+  if (res.status === 401 && auth.refreshToken) {
+    const fresh = await refreshFirebaseIdToken({ auth, fetchImpl });
+    if (fresh) {
+      idToken = fresh;
+      res = await fetchImpl(url, {
+        method: "GET",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
+        signal: makeTimeoutSignal(6e3)
+      });
+    }
+  }
+  if (!res.ok) return null;
+  const doc = await res.json();
+  const rawList = decodeFirestoreValue(doc?.fields?.history) || [];
+  if (!Array.isArray(rawList)) return [];
+  return rawList.map(normalizeCloudHistoryRecord).filter(Boolean);
+}
+async function fetchCloudHistory(options = {}) {
+  const {
+    auth = readAuthState(),
+    fetchImpl = globalThis.fetch,
+    apiBases = getNyanimeApiBases(),
+    skipOnlineCheck = false
+  } = options;
+  const uid = auth?.uid;
+  if (!uid) return [];
+  if (!skipOnlineCheck && !await isOnline(fetchImpl)) return [];
+  let currentAuth = { ...auth };
+  for (const base of apiBases) {
+    try {
+      const { response, idToken } = await fetchWithTokenRefresh({
+        url: `${base}/api/cli/history`,
+        method: "GET",
+        uid,
+        idToken: currentAuth.idToken,
+        auth: currentAuth,
+        fetchImpl,
+        timeoutMs: 6e3
+      });
+      if (idToken) currentAuth.idToken = idToken;
+      if (!response.ok) continue;
+      const data = await response.json();
+      if (data?.success && Array.isArray(data.history)) {
+        return data.history.map(normalizeCloudHistoryRecord).filter(Boolean);
+      }
+    } catch {
+    }
+  }
+  try {
+    const fsHistory = await fetchCloudHistoryFromFirestore({ uid, auth: currentAuth, fetchImpl });
+    if (Array.isArray(fsHistory)) return fsHistory;
+  } catch {
+  }
+  return [];
+}
+function buildFirestoreHistoryObject(entry) {
+  const { anilistId, malId } = extractIdsFromEntry(entry);
+  const watchTime = Math.max(0, Math.floor(Number(entry.watchTime) || 0));
+  const duration = Math.max(0, Math.floor(Number(entry.duration) || 0));
+  const totalEpisodes = Math.max(0, Math.floor(Number(entry.totalEpisodes) || 0));
+  const progress = duration > 0 ? Math.min(100, Math.round(watchTime / duration * 100)) : 0;
+  const numericAnimeId = anilistId || malId || 0;
+  const animeSlug = anilistId > 0 ? `anilist::${anilistId}` : String(entry.id || "");
+  const isoDate = new Date(Number(entry.timestamp) || Date.now()).toISOString();
+  return {
+    animeId: numericAnimeId,
+    episodeId: Math.max(1, parseInt(String(entry.episode ?? "1"), 10) || 1),
+    progress,
+    timestamp: watchTime,
+    watchTime,
+    duration,
+    totalEpisodes,
+    category: entry.category === "dub" ? "dub" : "sub",
+    lastWatched: { __timestampIso: isoDate },
+    animeSlug,
+    animeTitle: entry.title
+  };
+}
+async function syncEntriesToFirestore({ entries, uid, auth, fetchImpl = globalThis.fetch }) {
+  let idToken = auth?.idToken || "";
+  if (!idToken && auth?.refreshToken) {
+    idToken = await refreshFirebaseIdToken({ auth, fetchImpl });
+  }
+  if (!idToken || !entries.length) return false;
+  const docUrl = getFirestoreUserUrl(uid);
+  const fetchDoc = async (tok) => fetchImpl(docUrl, {
+    method: "GET",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${tok}` },
+    signal: makeTimeoutSignal(6e3)
+  });
+  let getRes = await fetchDoc(idToken);
+  if (getRes.status === 401 && auth?.refreshToken) {
+    const fresh = await refreshFirebaseIdToken({ auth, fetchImpl });
+    if (fresh) {
+      idToken = fresh;
+      getRes = await fetchDoc(idToken);
+    }
+  }
+  let existingRaw = [];
+  let docExists = false;
+  if (getRes.ok) {
+    docExists = true;
+    const doc = await getRes.json();
+    const decoded = decodeFirestoreValue(doc?.fields?.history);
+    if (Array.isArray(decoded)) existingRaw = decoded;
+  } else if (getRes.status !== 404) {
+    return false;
+  }
+  const nextHistory = [...existingRaw];
+  for (const entry of entries) {
+    const nextItem = buildFirestoreHistoryObject(entry);
+    const { anilistId, malId } = extractIdsFromEntry(entry);
+    const titleKey = normalizeTitleKey(entry.title);
+    const existingIdx = nextHistory.findIndex((item) => {
+      if (!item || typeof item !== "object") return false;
+      const itemNum = Number(item.animeId) || 0;
+      const itemSlug = String(item.animeSlug || "").trim();
+      if (nextItem.animeSlug && itemSlug === nextItem.animeSlug) return true;
+      if (anilistId > 0 && (itemNum === anilistId || itemSlug === `anilist::${anilistId}`)) return true;
+      if (malId > 0 && (itemNum === malId || itemSlug === `mal::${malId}`)) return true;
+      if (titleKey.length >= 4 && normalizeTitleKey(item.animeTitle) === titleKey) return true;
+      return false;
+    });
+    if (existingIdx >= 0) {
+      const mergedItem = { ...nextHistory[existingIdx], ...nextItem };
+      nextHistory.splice(existingIdx, 1);
+      nextHistory.unshift(mergedItem);
+    } else {
+      nextHistory.unshift(nextItem);
+    }
+  }
+  const encodedHistory = {
+    arrayValue: {
+      values: nextHistory.slice(0, 100).map((item) => {
+        const clone = { ...item };
+        if (typeof clone.lastWatched === "string") {
+          clone.lastWatched = { __timestampIso: clone.lastWatched };
+        }
+        return encodeFirestoreValue(clone);
+      })
+    }
+  };
+  const patchUrl = docExists ? `${docUrl}&updateMask.fieldPaths=history` : docUrl;
+  const fields = docExists ? { history: encodedHistory } : {
+    id: { stringValue: uid },
+    username: { stringValue: auth?.username || "Animator" },
+    email: { stringValue: "" },
+    createdAt: { timestampValue: (/* @__PURE__ */ new Date()).toISOString() },
+    watchlist: { arrayValue: { values: [] } },
+    favorites: { arrayValue: { values: [] } },
+    history: encodedHistory
+  };
+  const patchRes = await fetchImpl(patchUrl, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
+    body: JSON.stringify({ fields }),
+    signal: makeTimeoutSignal(6e3)
+  });
+  return Boolean(patchRes?.ok);
+}
+async function syncToCloud(entry, options = {}) {
+  const {
+    auth = readAuthState(),
+    fetchImpl = globalThis.fetch,
+    apiBases = getNyanimeApiBases()
+  } = options;
+  const uid = auth?.uid;
+  if (!uid || !entry?.id || !entry?.title) return false;
+  const { anilistId, malId } = extractIdsFromEntry(entry);
+  const watchTime = Math.max(0, Math.floor(Number(entry.watchTime) || 0));
+  const duration = Math.max(0, Math.floor(Number(entry.duration) || 0));
+  const totalEpisodes = Math.max(0, Math.floor(Number(entry.totalEpisodes) || 0));
+  const progress = duration > 0 ? Math.min(100, Math.round(watchTime / duration * 100)) : 0;
+  const payload = JSON.stringify({
+    animeSlug: anilistId > 0 ? `anilist::${anilistId}` : entry.id,
+    animeTitle: entry.title,
+    episodeNum: Math.max(1, parseInt(String(entry.episode ?? "1"), 10) || 1),
+    ...malId > 0 ? { malId } : {},
+    ...anilistId > 0 ? { anilistId } : {},
+    category: entry.category === "dub" ? "dub" : "sub",
+    watchTime,
+    duration,
+    totalEpisodes,
+    progress
+  });
+  let currentAuth = { ...auth };
+  for (const base of apiBases) {
+    try {
+      const { response, idToken } = await fetchWithTokenRefresh({
+        url: `${base}/api/cli/sync-watch`,
+        method: "POST",
+        body: payload,
+        uid,
+        idToken: currentAuth.idToken,
+        auth: currentAuth,
+        fetchImpl,
+        timeoutMs: 6e3
+      });
+      if (idToken) currentAuth.idToken = idToken;
+      if (response.ok) return true;
+    } catch {
+    }
+  }
+  try {
+    return await syncEntriesToFirestore({ entries: [entry], uid, auth: currentAuth, fetchImpl });
+  } catch {
+    return false;
+  }
+}
+async function mergeCloudHistory(options = {}) {
+  const {
+    auth = readAuthState(),
+    fetchImpl = globalThis.fetch,
+    apiBases = getNyanimeApiBases(),
+    historyPath = historyFile,
+    progressPath = progressFile,
+    skipOnlineCheck = false
+  } = options;
+  const uid = auth?.uid;
+  if (!uid) return { added: 0, pushed: 0, message: "Not logged in" };
+  if (!skipOnlineCheck && !await isOnline(fetchImpl)) {
+    return { added: 0, pushed: 0, message: "Offline - using local history" };
+  }
+  try {
+    const localHistory = readHistoryFile(historyPath);
+    const cloudHistory = await fetchCloudHistory({ auth, fetchImpl, apiBases, skipOnlineCheck: true });
+    const { merged, pulledFromCloud, toPushToCloud } = reconcileHistoryLists(localHistory, cloudHistory);
+    const localSnapshot = JSON.stringify(localHistory);
+    const mergedSnapshot = JSON.stringify(merged.slice(0, localHistory.length));
+    if (pulledFromCloud > 0 || merged.length > 0 && localSnapshot !== mergedSnapshot) {
+      writeHistoryFile(merged, historyPath);
+      syncProgressFileFromHistory(merged, progressPath);
+    }
+    let pushedCount = 0;
+    const batch = toPushToCloud.slice(0, 15);
+    if (batch.length > 0) {
+      const pushedIds = /* @__PURE__ */ new Set();
+      let apiSucceeded = false;
+      for (const entry of batch) {
+        let uploaded = false;
+        const { anilistId, malId } = extractIdsFromEntry(entry);
+        const payload = JSON.stringify({
+          animeSlug: anilistId > 0 ? `anilist::${anilistId}` : entry.id,
+          animeTitle: entry.title,
+          episodeNum: Math.max(1, parseInt(String(entry.episode ?? "1"), 10) || 1),
+          ...malId > 0 ? { malId } : {},
+          ...anilistId > 0 ? { anilistId } : {},
+          category: entry.category === "dub" ? "dub" : "sub",
+          watchTime: Math.max(0, Math.floor(Number(entry.watchTime) || 0)),
+          duration: Math.max(0, Math.floor(Number(entry.duration) || 0)),
+          totalEpisodes: Math.max(0, Math.floor(Number(entry.totalEpisodes) || 0))
+        });
+        for (const base of apiBases) {
+          try {
+            const { response } = await fetchWithTokenRefresh({
+              url: `${base}/api/cli/sync-watch`,
+              method: "POST",
+              body: payload,
+              uid,
+              idToken: auth.idToken,
+              auth,
+              fetchImpl,
+              timeoutMs: 6e3
+            });
+            if (response.ok) {
+              uploaded = true;
+              apiSucceeded = true;
+              break;
+            }
+          } catch {
+          }
+        }
+        if (uploaded) {
+          pushedIds.add(entry);
+          pushedCount++;
+        } else if (!apiSucceeded) {
+          break;
+        }
+      }
+      const remaining = batch.filter((e) => !pushedIds.has(e));
+      if (remaining.length > 0) {
+        const fsOk = await syncEntriesToFirestore({ entries: remaining, uid, auth, fetchImpl }).catch(() => false);
+        if (fsOk) pushedCount += remaining.length;
+      }
+    }
+    let message = "Cloud sync up to date";
+    if (pulledFromCloud > 0 && pushedCount > 0) {
+      message = `Synced \u2193${pulledFromCloud} from cloud \xB7 \u2191${pushedCount} to cloud`;
+    } else if (pulledFromCloud > 0) {
+      message = `Synced ${pulledFromCloud} item(s) from cloud`;
+    } else if (pushedCount > 0) {
+      message = `Uploaded ${pushedCount} local item(s) to cloud`;
+    }
+    return { added: pulledFromCloud, pushed: pushedCount, message };
+  } catch {
+    return { added: 0, pushed: 0, message: "Cloud sync failed" };
+  }
+}
+function startOAuthLoopbackServer(callbacks) {
+  const loginState = crypto2.randomBytes(16).toString("hex");
+  const fb = getFirebaseClientConfig();
+  let server = null;
+  let timeoutId = null;
+  const cleanup = () => {
+    if (timeoutId) {
+      clearTimeout(timeoutId);
+      timeoutId = null;
+    }
+    if (server) {
+      try {
+        server.close();
+      } catch {
+      }
+      server = null;
+    }
+  };
+  const loginHtml = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>NyAnime CLI Login</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/ui/6.1.0/firebase-ui-auth.js"></script>
+  <link rel="stylesheet" href="https://www.gstatic.com/firebasejs/ui/6.1.0/firebase-ui-auth.css"/>
+  <style>
+    body { background: #1a1b26; color: #a9b1d6; font-family: system-ui, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 1rem; }
+    .box { background: #24283b; padding: 2.5rem 2rem; border-radius: 16px; max-width: 440px; width: 100%; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5); border: 1px solid rgba(244,114,182,0.25); }
+    h1 { color: #f472b6; margin: 0 0 0.5rem 0; font-size: 1.8rem; }
+    p { color: #a9b1d6; margin-bottom: 1.5rem; font-size: 0.95rem; }
+    .ok { display: none; color: #22c55e; font-weight: bold; margin-top: 1.5rem; }
+    #loader { color: #38bdf8; margin-top: 1rem; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>NyAnime CLI</h1>
+    <p>Sign in with your NyAnime account (www.nyanime.qd.je) to sync your watch history.</p>
+    <div id="ui"></div>
+    <div id="loader">Loading sign-in...</div>
+    <div id="ok" class="ok">\u2713 Successfully authorized! You may return to your terminal.</div>
+  </div>
+  <script>
+    firebase.initializeApp({
+      apiKey: ${JSON.stringify(fb.apiKey)},
+      authDomain: "${fb.projectId}.firebaseapp.com",
+      projectId: ${JSON.stringify(fb.projectId)},
+      storageBucket: "${fb.projectId}.firebasestorage.app",
+      messagingSenderId: ${JSON.stringify(fb.messagingSenderId)},
+      appId: ${JSON.stringify(fb.appId)}
+    });
+    const auth = firebase.auth();
+    let sent = false;
+    function notify(u) {
+      if (sent) return;
+      sent = true;
+      document.getElementById('ui').style.display = 'none';
+      document.getElementById('loader').style.display = 'none';
+      document.getElementById('ok').style.display = 'block';
+      u.getIdToken().then(idToken => {
+        const payload = JSON.stringify({
+          token: u.uid,
+          idToken: idToken,
+          refreshToken: u.refreshToken,
+          username: u.displayName || u.email || 'AnimeFan',
+          state: ${JSON.stringify(loginState)}
+        });
+        fetch('/callback', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: payload
+        }).catch(console.error);
+      });
+    }
+    auth.onAuthStateChanged(u => {
+      if (u) {
+        notify(u);
+      } else {
+        document.getElementById('loader').style.display = 'none';
+        new firebaseui.auth.AuthUI(auth).start('#ui', {
+          callbacks: {
+            signInSuccessWithAuthResult: function(r) {
+              notify(r.user);
+              return false;
+            }
+          },
+          signInFlow: 'popup',
+          signInOptions: [
+            firebase.auth.EmailAuthProvider.PROVIDER_ID,
+            firebase.auth.GoogleAuthProvider.PROVIDER_ID
+          ]
+        });
+      }
+    });
+  </script>
+</body>
+</html>`;
+  const handler = (req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS, POST");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    if (req.method === "OPTIONS") {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+    const urlPath = (req.url || "/").split("?")[0];
+    if (req.method === "GET" && (urlPath === "/" || urlPath === "/cli-login" || urlPath === "/api/auth/login")) {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(loginHtml);
+      return;
+    }
+    if (req.method === "POST" && (urlPath === "/callback" || urlPath === "/api/auth/callback")) {
+      callbacks.onStatus?.("Received authorization callback...", true);
+      let body = "";
+      req.on("data", (chunk) => {
+        body += chunk.toString();
+      });
+      req.on("end", () => {
+        try {
+          const data = JSON.parse(body);
+          if (data.token && data.username && (!loginState || !data.state || data.state === loginState)) {
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ success: true }));
+            cleanup();
+            callbacks.onSuccess?.(data);
+            return;
+          }
+          res.writeHead(400, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "invalid_token_or_state" }));
+        } catch {
+          res.writeHead(400, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "invalid_json" }));
+        }
+      });
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  };
+  const openBrowser = (url) => {
+    try {
+      let cmd = "xdg-open";
+      let args = [url];
+      if (process.platform === "darwin") cmd = "open";
+      else if (process.platform === "win32") {
+        cmd = "cmd";
+        args = ["/c", "start", "", url];
+      }
+      const child = spawn(cmd, args, { stdio: "ignore", detached: true });
+      child.on("error", (err) => callbacks.onError?.(`Failed to open browser: ${err.message}`));
+      child.unref();
+    } catch (err) {
+      callbacks.onError?.(`Failed to open browser: ${err?.message || String(err)}`);
+    }
+  };
+  server = http.createServer(handler);
+  server.on("error", (err) => {
+    if (err.code === "EADDRINUSE") {
+      const fallback = http.createServer(handler);
+      try {
+        server?.close();
+      } catch {
+      }
+      server = fallback;
+      fallback.on("error", (fbErr) => {
+        callbacks.onError?.(`Login server error: ${fbErr.message}`);
+        cleanup();
+      });
+      fallback.listen(4e3, () => {
+        callbacks.onPortReady?.(4e3);
+        openBrowser("http://localhost:4000/");
+      });
+    } else {
+      callbacks.onError?.(`Login server error: ${err.message}`);
+      cleanup();
+    }
+  });
+  server.listen(8080, () => {
+    callbacks.onPortReady?.(8080);
+    openBrowser("http://localhost:8080/");
+  });
+  timeoutId = setTimeout(() => {
+    cleanup();
+    callbacks.onTimeout?.();
+  }, 5 * 60 * 1e3);
+  return cleanup;
+}
+
+// src/services/cloud.ts
+async function verifyFirebaseUser2(firebaseUid, explicitIdToken) {
+  return verifyFirebaseUser(firebaseUid, explicitIdToken);
+}
+async function syncToCloud2(entry) {
+  return syncToCloud(entry);
+}
+async function mergeCloudHistory2() {
+  return mergeCloudHistory();
+}
+function startOAuthLoopbackServer2(callbacks) {
+  return startOAuthLoopbackServer(callbacks);
+}
+
+// src/services/player.ts
+import fs6 from "node:fs";
+import os4 from "node:os";
+import { spawn as spawn2, spawnSync } from "node:child_process";
+
 // skip.mjs
-import fs3 from "node:fs";
-import path2 from "node:path";
+import fs5 from "node:fs";
+import path4 from "node:path";
 var ANISKIP_BASE = "https://api.aniskip.com/v2/skip-times";
 var TIMEOUT_MS = 3e3;
 async function fetchSkipTimes(malId, episodeNumber, episodeLength = 0, parentSignal) {
@@ -450,11 +2137,11 @@ title=${ch.title}
 }
 function getChapterFilePath(malId, episodeNumber) {
   const mId = String(malId).replace(/^mal::/, "");
-  return path2.join(stateDir, `chapters_${mId}_${episodeNumber}.ffmetadata`);
+  return path4.join(stateDir, `chapters_${mId}_${episodeNumber}.ffmetadata`);
 }
 function getAutoSkipScriptPath() {
   ensureDirs();
-  const scriptPath = path2.join(stateDir, "aniskip.lua");
+  const scriptPath = path4.join(stateDir, "aniskip.lua");
   const luaScript = `
 -- NY-CLI AniSkip Auto-Skip Script
 mp.observe_property("chapter-metadata/by-key/title", "string", function(name, title)
@@ -471,7 +2158,7 @@ mp.observe_property("chapter-metadata/by-key/title", "string", function(name, ti
 end)
 `.trim() + "\n";
   try {
-    fs3.writeFileSync(scriptPath, luaScript, "utf8");
+    fs5.writeFileSync(scriptPath, luaScript, "utf8");
   } catch {
   }
   return scriptPath;
@@ -490,7 +2177,7 @@ async function getMpvSkipArgs(malId, episodeNumber, skipMode, options = {}) {
     if (!metadataContent) return [];
     ensureDirs();
     const chapterFilePath = getChapterFilePath(malId, episodeNumber);
-    fs3.writeFileSync(chapterFilePath, metadataContent, "utf8");
+    fs5.writeFileSync(chapterFilePath, metadataContent, "utf8");
     const args = [`--chapters-file=${chapterFilePath}`];
     if (mode === "auto") {
       const scriptPath = getAutoSkipScriptPath();
@@ -502,905 +2189,12 @@ async function getMpvSkipArgs(malId, episodeNumber, skipMode, options = {}) {
   }
 }
 
-// firebase-config.ts
-var getFirebaseConfig = () => {
-  return {
-    apiKey: Buffer.from("QUl6YVN5QWZ3T19jLV9CYmtpSTBOY2lwVHZHSXlhX1IxRVl5eVRJ", "base64").toString("utf8"),
-    authDomain: Buffer.from("bnlhbmltZS10ZWNoLmZpcmViYXNlYXBwLmNvbQ==", "base64").toString("utf8"),
-    projectId: Buffer.from("bnlhbmltZS10ZWNo", "base64").toString("utf8"),
-    storageBucket: Buffer.from("bnlhbmltZS10ZWNoLmZpcmViYXNlc3RvcmFnZS5hcHA=", "base64").toString("utf8"),
-    messagingSenderId: Buffer.from("Njc3NDA3MTg0OTU1", "base64").toString("utf8"),
-    appId: Buffer.from("MTo2Nzc0MDcxODQ5NTU6d2ViOmIzY2M1MDk1ZTgzOGM5MDE3ZTI0MWU=", "base64").toString("utf8"),
-    measurementId: Buffer.from("Ry1FR0ZGRldUOERL", "base64").toString("utf8")
-  };
-};
-
-// cli-terminal.tsx
-var quitBus = new EventEmitter();
-var defaultPort = process.env.NY_PORT || "43201";
-var API_BASE = process.env.NYCLI_API_BASE || `http://localhost:${defaultPort}`;
-var VERSION = "unknown";
-try {
-  if (true) {
-    VERSION = "7.1.0";
-  } else {
-    const pkgPath = path3.join(path3.dirname(fileURLToPath(import.meta.url)), "package.json");
-    if (fs4.existsSync(pkgPath)) {
-      VERSION = JSON.parse(fs4.readFileSync(pkgPath, "utf8")).version;
-    }
-  }
-} catch {
-}
-var fbConfig = getFirebaseConfig();
-var FIREBASE_PROJECT_ID = fbConfig.projectId;
-var FIRESTORE_BASE = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents`;
-var FIREBASE_API_KEY = fbConfig.apiKey;
-var NYANIME_BASE = "https://www.nyanime.qzz.io";
-process.stdout.write("\x1B[2J\x1B[0f");
-var theme = {
-  purple: "#8B5CF6",
-  blue: "#0EA5E9",
-  pink: "#D946EF",
-  cyan: "#06B6D4",
-  yellow: "#F59E0B",
-  dimGray: "#6B7280",
-  lightGray: "#9CA3AF",
-  white: "#F9FAFB",
-  success: "#22C55E",
-  warning: "#F59E0B",
-  error: "#EF4444",
-  green: "#22C55E",
-  red: "#EF4444"
-};
-var GRADIENT = [theme.purple, theme.blue, theme.pink];
-ensureSecureAuthFile();
-var defaultSettings = {
-  anime4k: false,
-  anime4kMode: "A",
-  player: "auto",
-  skipMode: "off",
-  providers: {
-    hianime: true,
-    senshi: true,
-    vidsrc: true,
-    allanime: false,
-    anidb: false,
-    anipub: false,
-    owais: false
-  }
-};
-function loadSettings() {
-  try {
-    const config = loadConfig();
-    const player = config.player && ["auto", "mpv", "vlc"].includes(config.player) ? config.player : "auto";
-    const skipMode = config.skipMode && ["off", "chapters", "auto"].includes(config.skipMode) ? config.skipMode : "off";
-    const providers = { ...defaultSettings.providers || {}, ...config.providers || {} };
-    if (fs4.existsSync(settingsFile)) {
-      const fileData = JSON.parse(fs4.readFileSync(settingsFile, "utf8"));
-      return { ...defaultSettings, player, skipMode, ...fileData, providers: { ...providers, ...fileData.providers || {} } };
-    }
-    return { ...defaultSettings, player, skipMode, providers };
-  } catch {
-  }
-  return defaultSettings;
-}
-function saveSettings(settings) {
-  try {
-    fs4.writeFileSync(settingsFile, JSON.stringify(settings, null, 2), { mode: 384 });
-    try {
-      fs4.chmodSync(settingsFile, 384);
-    } catch {
-    }
-  } catch {
-  }
-  try {
-    saveConfig({
-      player: settings.player,
-      skipMode: settings.skipMode,
-      providers: settings.providers || {}
-    });
-  } catch {
-  }
-}
-function isAnime4kInstalled() {
-  try {
-    const shaderPath = path3.join(anime4kDir, "Anime4K_Clamp_Highlights.glsl");
-    return fs4.existsSync(shaderPath);
-  } catch {
-    return false;
-  }
-}
-function isLoggedIn() {
-  try {
-    return fs4.existsSync(authFile) && fs4.statSync(authFile).size > 0;
-  } catch {
-    return false;
-  }
-}
-function getUsername() {
-  try {
-    if (!isLoggedIn()) return "";
-    const content = fs4.readFileSync(authFile, "utf8");
-    return content.split("\n")[0] || "";
-  } catch {
-    return "";
-  }
-}
-function getToken() {
-  try {
-    if (!isLoggedIn()) return "";
-    const content = fs4.readFileSync(authFile, "utf8");
-    return content.split("\n")[1] || "";
-  } catch {
-    return "";
-  }
-}
-function getIdToken() {
-  try {
-    if (!isLoggedIn()) return "";
-    const content = fs4.readFileSync(authFile, "utf8");
-    return content.split("\n")[2] || "";
-  } catch {
-    return "";
-  }
-}
-function getRefreshToken() {
-  try {
-    if (!isLoggedIn()) return "";
-    const content = fs4.readFileSync(authFile, "utf8");
-    return content.split("\n")[3] || "";
-  } catch {
-    return "";
-  }
-}
-function saveAuth(username, token, idToken, refreshToken) {
-  try {
-    const existingId = getIdToken();
-    const existingRefresh = getRefreshToken();
-    const finalIdToken = idToken || existingId;
-    const finalRefreshToken = refreshToken || existingRefresh;
-    fs4.writeFileSync(authFile, `${username}
-${token}
-${finalIdToken}
-${finalRefreshToken}`, { mode: 384 });
-  } catch {
-  }
-}
-function logout() {
-  try {
-    fs4.unlinkSync(authFile);
-  } catch {
-  }
-}
-var WATCH_PROGRESS_FILE = path3.join(dataDir, "progress");
-function getHistory() {
-  try {
-    if (!fs4.existsSync(historyFile)) return [];
-    const content = fs4.readFileSync(historyFile, "utf8");
-    return content.split("\n").filter(Boolean).map((line) => {
-      const parts = line.split("|");
-      const [rawId, title, ep, ts, cat, watchTime, duration, totalEps] = parts;
-      const id = rawId && /^\d+$/.test(rawId.trim()) ? `anilist::${rawId.trim()}` : rawId;
-      return {
-        id,
-        title,
-        episode: parseInt(ep) || 1,
-        timestamp: parseInt(ts) || Date.now(),
-        category: cat === "dub" ? "dub" : "sub",
-        watchTime: parseInt(watchTime) || 0,
-        duration: parseInt(duration) || 0,
-        totalEpisodes: parseInt(totalEps) || 0
-      };
-    }).slice(0, 20);
-  } catch {
-    return [];
-  }
-}
-function saveToHistory(entry) {
-  try {
-    const history = getHistory().filter((h) => h.id !== entry.id);
-    const newHistory = [entry, ...history].slice(0, 50);
-    const content = newHistory.map(
-      (h) => `${h.id}|${h.title}|${h.episode}|${h.timestamp}|${h.category}|${h.watchTime || 0}|${h.duration || 0}|${h.totalEpisodes || 0}`
-    ).join("\n");
-    fs4.writeFileSync(historyFile, content, { mode: 384 });
-    try {
-      fs4.chmodSync(historyFile, 384);
-    } catch {
-    }
-    syncToCloud(entry).catch(() => {
-    });
-  } catch {
-  }
-}
-function getWatchProgress(animeId, episode) {
-  try {
-    if (!fs4.existsSync(WATCH_PROGRESS_FILE)) return null;
-    const progress = JSON.parse(fs4.readFileSync(WATCH_PROGRESS_FILE, "utf8"));
-    return progress[`${animeId}:${episode}`] || null;
-  } catch {
-    return null;
-  }
-}
-function getWatchPercentage(watchTime, duration) {
-  if (!duration || duration <= 0) return 0;
-  return Math.min(100, watchTime / duration * 100);
-}
-function formatTime(seconds) {
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.floor(seconds % 60);
-  return `${mins}:${secs.toString().padStart(2, "0")}`;
-}
-var MY_LIST_FILE = path3.join(dataDir, "my-list.json");
-function getMyList() {
-  try {
-    if (!fs4.existsSync(MY_LIST_FILE)) return [];
-    return JSON.parse(fs4.readFileSync(MY_LIST_FILE, "utf8"));
-  } catch {
-    return [];
-  }
-}
-function addToMyList(item) {
-  try {
-    const list = getMyList().filter((i) => i.id !== item.id);
-    list.unshift(item);
-    fs4.writeFileSync(MY_LIST_FILE, JSON.stringify(list), { mode: 384 });
-    try {
-      fs4.chmodSync(MY_LIST_FILE, 384);
-    } catch {
-    }
-  } catch {
-  }
-}
-function removeFromMyList(id) {
-  try {
-    const list = getMyList().filter((i) => i.id !== id);
-    fs4.writeFileSync(MY_LIST_FILE, JSON.stringify(list), { mode: 384 });
-    try {
-      fs4.chmodSync(MY_LIST_FILE, 384);
-    } catch {
-    }
-  } catch {
-  }
-}
-function isInMyList(id) {
-  if (!id) return false;
-  return getMyList().some((i) => i.id === id);
-}
-function renderScore(score) {
-  if (score === null || score === void 0 || isNaN(score)) {
-    return { glyphs: "\u{1F311}\u{1F311}\u{1F311}\u{1F311}\u{1F311}", bar: "[          ]", text: "N/A" };
-  }
-  const s = Math.max(0, Math.min(100, Math.round(score)));
-  let glyphs = "";
-  for (let i = 0; i < 5; i++) {
-    const rem = Math.max(0, Math.min(20, s - i * 20));
-    if (rem < 2.5) glyphs += "\u{1F311}";
-    else if (rem < 7.5) glyphs += "\u{1F312}";
-    else if (rem < 12.5) glyphs += "\u{1F313}";
-    else if (rem < 17.5) glyphs += "\u{1F314}";
-    else glyphs += "\u{1F315}";
-  }
-  const filled = Math.round(s / 100 * 10);
-  const bar = `[${"\u2588".repeat(filled)}${"\u2591".repeat(10 - filled)}]`;
-  const text = `${s}/100`;
-  return { glyphs, bar, text };
-}
-function formatTimeUntilAiring(seconds) {
-  if (seconds <= 0) return "airing now";
-  const days = Math.floor(seconds / 86400);
-  const hours = Math.floor(seconds % 86400 / 3600);
-  const mins = Math.floor(seconds % 3600 / 60);
-  if (days > 0) return `in ${days}d ${hours}h`;
-  if (hours > 0) return `in ${hours}h ${mins}m`;
-  return `in ${mins}m`;
-}
-function wrapText(str, maxLen) {
-  if (!str) return [];
-  const words = str.split(/\s+/);
-  const lines = [];
-  let cur = "";
-  for (const w of words) {
-    if (!cur) {
-      cur = w;
-    } else if (cur.length + 1 + w.length <= maxLen) {
-      cur += " " + w;
-    } else {
-      lines.push(cur);
-      cur = w;
-    }
-  }
-  if (cur) lines.push(cur);
-  return lines;
-}
-async function isOnline() {
-  try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 3e3);
-    const response = await fetch("https://www.google.com/generate_204", {
-      method: "HEAD",
-      signal: controller.signal
-    });
-    clearTimeout(timeout);
-    return response.ok;
-  } catch {
-    return false;
-  }
-}
-async function verifyFirebaseUser(firebaseUid) {
-  try {
-    const response = await fetch(`${FIRESTORE_BASE}/users/${firebaseUid}?key=${FIREBASE_API_KEY}`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json" }
-    });
-    if (!response.ok) return { valid: false };
-    const data = await response.json();
-    if (data.fields) {
-      const username = data.fields.username?.stringValue || data.fields.displayName?.stringValue || data.fields.email?.stringValue?.split("@")[0] || "User";
-      const photoUrl = data.fields.photoURL?.stringValue || data.fields.photoUrl?.stringValue || data.fields.avatarUrl?.stringValue || data.fields.profilePicture?.stringValue;
-      return { valid: true, username, photoUrl };
-    }
-    return { valid: false };
-  } catch {
-    return { valid: false };
-  }
-}
-async function fetchCloudHistory() {
-  const token = getToken();
-  if (!token || !await isOnline()) return [];
-  try {
-    const response = await fetch(`${NYANIME_BASE}/api/cli/history`, {
-      method: "GET",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Firebase-UID": token
-      }
-    });
-    if (!response.ok) return [];
-    const data = await response.json();
-    if (!data.success || !data.history) return [];
-    return data.history.map((item) => ({
-      id: item.animeSlug || item.id,
-      title: item.animeTitle || item.title,
-      episode: item.episodeNum || item.episode || 1,
-      timestamp: item.timestamp || Date.now(),
-      category: item.category === "dub" ? "dub" : "sub",
-      watchTime: item.watchTime || 0,
-      duration: item.duration || 0,
-      totalEpisodes: item.totalEpisodes || 0
-    }));
-  } catch {
-    return [];
-  }
-}
-async function syncToCloud(entry) {
-  const token = getToken();
-  if (!token || !isLoggedIn()) return false;
-  try {
-    const response = await fetch(`${NYANIME_BASE}/api/cli/history`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Firebase-UID": token
-      },
-      body: JSON.stringify({
-        animeSlug: entry.id,
-        animeTitle: entry.title,
-        episodeNum: entry.episode,
-        category: entry.category,
-        watchTime: entry.watchTime || 0,
-        duration: entry.duration || 0,
-        totalEpisodes: entry.totalEpisodes || 0
-      })
-    });
-    return response.ok;
-  } catch {
-    return false;
-  }
-}
-async function mergeCloudHistory() {
-  const token = getToken();
-  if (!token) return { added: 0, message: "Not logged in" };
-  if (!await isOnline()) {
-    return { added: 0, message: "Offline - using local history" };
-  }
-  try {
-    const cloudHistory = await fetchCloudHistory();
-    if (cloudHistory.length === 0) {
-      return { added: 0, message: "Cloud sync complete" };
-    }
-    const localHistory = getHistory();
-    const localIds = new Set(localHistory.map((h) => h.id));
-    const newEntries = cloudHistory.filter((h) => !localIds.has(h.id));
-    if (newEntries.length > 0) {
-      const merged = [...localHistory];
-      for (const entry of newEntries) {
-        merged.push(entry);
-      }
-      merged.sort((a, b) => b.timestamp - a.timestamp);
-      const content = merged.slice(0, 50).map(
-        (h) => `${h.id}|${h.title}|${h.episode}|${h.timestamp}|${h.category}|${h.watchTime || 0}|${h.duration || 0}|${h.totalEpisodes || 0}`
-      ).join("\n");
-      fs4.writeFileSync(historyFile, content, { mode: 384 });
-      try {
-        fs4.chmodSync(historyFile, 384);
-      } catch {
-      }
-    }
-    return { added: newEntries.length, message: `Synced ${newEntries.length} items from cloud` };
-  } catch (error) {
-    return { added: 0, message: "Cloud sync failed" };
-  }
-}
-function blendHex(a, b, t) {
-  const parse = (c) => [
-    parseInt(c.slice(1, 3), 16),
-    parseInt(c.slice(3, 5), 16),
-    parseInt(c.slice(5, 7), 16)
-  ];
-  const [ar, ag, ab] = parse(a);
-  const [br, bg, bb] = parse(b);
-  const r = Math.round(ar + (br - ar) * t);
-  const g = Math.round(ag + (bg - ag) * t);
-  const blue = Math.round(ab + (bb - ab) * t);
-  return `#${[r, g, blue].map((n) => n.toString(16).padStart(2, "0")).join("")}`;
-}
-function gradientColor(index, total) {
-  if (total <= 1) return GRADIENT[0];
-  const t = index / (total - 1);
-  const scaled = t * (GRADIENT.length - 1);
-  const idx = Math.min(Math.floor(scaled), GRADIENT.length - 2);
-  const local = scaled - idx;
-  return blendHex(GRADIENT[idx], GRADIENT[idx + 1], local);
-}
-var BANNER = [
-  "\u2588\u2588\u2588\u2557   \u2588\u2588\u2557\u2588\u2588\u2557   \u2588\u2588\u2557       \u2588\u2588\u2588\u2588\u2588\u2588\u2557\u2588\u2588\u2557     \u2588\u2588\u2557",
-  "\u2588\u2588\u2588\u2588\u2557  \u2588\u2588\u2551\u255A\u2588\u2588\u2557 \u2588\u2588\u2554\u255D      \u2588\u2588\u2554\u2550\u2550\u2550\u2550\u255D\u2588\u2588\u2551     \u2588\u2588\u2551",
-  "\u2588\u2588\u2554\u2588\u2588\u2557 \u2588\u2588\u2551 \u255A\u2588\u2588\u2588\u2588\u2554\u255D \u2588\u2588\u2588\u2588\u2588\u2557\u2588\u2588\u2551     \u2588\u2588\u2551     \u2588\u2588\u2551",
-  "\u2588\u2588\u2551\u255A\u2588\u2588\u2557\u2588\u2588\u2551  \u255A\u2588\u2588\u2554\u255D  \u255A\u2550\u2550\u2550\u2550\u255D\u2588\u2588\u2551     \u2588\u2588\u2551     \u2588\u2588\u2551",
-  "\u2588\u2588\u2551 \u255A\u2588\u2588\u2588\u2588\u2551   \u2588\u2588\u2551         \u255A\u2588\u2588\u2588\u2588\u2588\u2588\u2557\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2557\u2588\u2588\u2551",
-  "\u255A\u2550\u255D  \u255A\u2550\u2550\u2550\u255D   \u255A\u2550\u255D          \u255A\u2550\u2550\u2550\u2550\u2550\u255D\u255A\u2550\u2550\u2550\u2550\u2550\u2550\u255D\u255A\u2550\u255D"
-];
-function Banner({ phase }) {
-  return /* @__PURE__ */ React.createElement(Box, { flexDirection: "column", alignItems: "center", marginBottom: 1 }, BANNER.map((line, i) => /* @__PURE__ */ React.createElement(Text, { key: i, color: gradientColor((i * 8 + phase) % 45, 45), bold: true }, line)), /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray, dimColor: true }, "\u27E8 Your Gateway to Anime Streaming \u27E9"), /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray, dimColor: true }, "v", VERSION, " \u2022 nyanime.qzz.io"));
-}
-var SPINNER_FRAMES = ["\u280B", "\u2819", "\u2839", "\u2838", "\u283C", "\u2834", "\u2826", "\u2827", "\u2807", "\u280F"];
-function Spinner({ color = theme.purple, text = "" }) {
-  const [frame, setFrame] = useState(0);
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setFrame((f) => (f + 1) % SPINNER_FRAMES.length);
-    }, 80);
-    return () => clearInterval(timer);
-  }, []);
-  return /* @__PURE__ */ React.createElement(Text, null, /* @__PURE__ */ React.createElement(Text, { color, bold: true }, SPINNER_FRAMES[frame]), text && /* @__PURE__ */ React.createElement(Text, { color: theme.lightGray }, " ", text));
-}
-var EXIT_FRAMES = ["\u25DC ", " \u25DD", " \u25DE", "\u25DF ", "\u25DC "];
-function ExitAnimation({ onDone }) {
-  const [frame, setFrame] = useState(0);
-  const onDoneRef = useRef(onDone);
-  onDoneRef.current = onDone;
-  useInput(() => {
-    onDoneRef.current();
-  });
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setFrame((f) => {
-        if (f + 1 >= EXIT_FRAMES.length) {
-          clearInterval(timer);
-          setTimeout(() => onDoneRef.current(), 100);
-        }
-        return Math.min(f + 1, EXIT_FRAMES.length - 1);
-      });
-    }, 120);
-    return () => clearInterval(timer);
-  }, []);
-  return /* @__PURE__ */ React.createElement(Text, { color: theme.purple }, EXIT_FRAMES[frame], " Goodbye!");
-}
-function ShimmerText({ text, speed = 100 }) {
-  const [offset, setOffset] = useState(0);
-  useEffect(() => {
-    const timer = setInterval(() => setOffset((o) => (o + 1) % text.length), speed);
-    return () => clearInterval(timer);
-  }, [text.length, speed]);
-  return /* @__PURE__ */ React.createElement(Text, null, text.split("").map((char, i) => /* @__PURE__ */ React.createElement(Text, { key: i, color: gradientColor((i + offset) % text.length, text.length) }, char)));
-}
-function BouncingDots({ color = theme.purple }) {
-  const [phase, setPhase] = useState(0);
-  const dots = ["\u2801", "\u2802", "\u2804", "\u2840", "\u2880", "\u2820", "\u2810", "\u2808"];
-  useEffect(() => {
-    const timer = setInterval(() => setPhase((p) => (p + 1) % dots.length), 100);
-    return () => clearInterval(timer);
-  }, []);
-  return /* @__PURE__ */ React.createElement(Text, { color, bold: true }, dots[phase], " ", dots[(phase + 2) % dots.length], " ", dots[(phase + 4) % dots.length]);
-}
-function WaveText({ text, colors = GRADIENT, speed = 100 }) {
-  const [phase, setPhase] = useState(0);
-  useEffect(() => {
-    const timer = setInterval(() => setPhase((p) => (p + 1) % 100), speed);
-    return () => clearInterval(timer);
-  }, [speed]);
-  const chars = text.split("");
-  return /* @__PURE__ */ React.createElement(Text, null, chars.map((char, i) => {
-    const colorIdx = (i + phase) % colors.length;
-    return /* @__PURE__ */ React.createElement(Text, { key: i, color: colors[colorIdx], bold: true }, char);
-  }));
-}
-function ScrollingWelcome({ text, onComplete }) {
-  const termWidth = process.stdout.columns || 80;
-  const [position, setPosition] = useState(0);
-  const [done, setDone] = useState(false);
-  const centerPos = Math.floor((termWidth - text.length) / 2);
-  const maxPos = centerPos + 30;
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setPosition((p) => {
-        const newPos = p + 1;
-        if (newPos > maxPos) {
-          clearInterval(timer);
-          setDone(true);
-          return maxPos;
-        }
-        return newPos;
-      });
-    }, 60);
-    return () => clearInterval(timer);
-  }, [maxPos]);
-  useInput(() => {
-    setDone(true);
-    if (onComplete) onComplete();
-  });
-  useEffect(() => {
-    if (done && onComplete) {
-      const timeout = setTimeout(onComplete, 50);
-      return () => clearTimeout(timeout);
-    }
-  }, [done, onComplete]);
-  if (done) return null;
-  const padding = Math.max(0, position);
-  const isFading = position > centerPos;
-  return /* @__PURE__ */ React.createElement(Box, null, /* @__PURE__ */ React.createElement(Text, null, " ".repeat(padding)), /* @__PURE__ */ React.createElement(Text, { dimColor: isFading }, text.split("").map((char, i) => {
-    const colorIdx = (i + Math.floor(position / 3)) % GRADIENT.length;
-    return /* @__PURE__ */ React.createElement(Text, { key: i, color: GRADIENT[colorIdx], bold: true }, char);
-  })));
-}
-var imageUrlCache = /* @__PURE__ */ new Map();
-async function getAnimeImageUrl(title) {
-  const cacheKey = title.toLowerCase().trim();
-  if (imageUrlCache.has(cacheKey)) {
-    return imageUrlCache.get(cacheKey) || null;
-  }
-  try {
-    const searchQuery = encodeURIComponent(title.split(" ").slice(0, 3).join(" "));
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 4e3);
-    const response = await fetch(
-      `https://api.jikan.moe/v4/anime?q=${searchQuery}&order_by=members&sort=desc&limit=1&sfw=true`,
-      { signal: controller.signal }
-    );
-    clearTimeout(timeout);
-    if (response.ok) {
-      const data = await response.json();
-      const anime = data?.data?.[0];
-      const imageUrl = anime?.images?.jpg?.large_image_url || anime?.images?.jpg?.image_url;
-      if (imageUrl) {
-        imageUrlCache.set(cacheKey, imageUrl);
-        return imageUrl;
-      }
-    }
-  } catch {
-  }
-  return null;
-}
-function AnimeArtwork({ title, imageUrl, width = 25, height = 12 }) {
-  const [loading, setLoading] = useState(!imageUrl);
-  const [error, setError] = useState(false);
-  const [imgPath, setImgPath] = useState(null);
-  const prevImgRef = React.useRef(null);
-  useEffect(() => {
-    let active = true;
-    async function loadArtwork(url) {
-      try {
-        setLoading(true);
-        const tmpDir = os2.tmpdir();
-        const tmpFile = path3.join(tmpDir, `ny-cli-art-${Date.now()}.jpg`);
-        const res = await fetch(url);
-        if (!res.ok) throw new Error("Fetch failed");
-        const buffer = await res.arrayBuffer();
-        fs4.writeFileSync(tmpFile, Buffer.from(buffer));
-        if (active) {
-          setImgPath(tmpFile);
-          setError(false);
-        }
-        if (active) setLoading(false);
-      } catch (err) {
-        if (active) {
-          setError(true);
-          setLoading(false);
-        }
-      }
-    }
-    if (imageUrl) {
-      prevImgRef.current = imageUrl;
-      loadArtwork(imageUrl);
-      return () => {
-        active = false;
-      };
-    }
-    if (!title) {
-      setImgPath(null);
-      setLoading(false);
-      return;
-    }
-    if (!prevImgRef.current) {
-      setLoading(true);
-    }
-    const timer = setTimeout(() => {
-      getAnimeImageUrl(title).then((url) => {
-        if (url && active) {
-          prevImgRef.current = url;
-          loadArtwork(url);
-        } else if (active) {
-          setLoading(false);
-          setError(true);
-        }
-      }).catch(() => {
-        if (active) {
-          setLoading(false);
-          setError(true);
-        }
-      });
-    }, 300);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [title, imageUrl]);
-  if (!title && !imageUrl && !imgPath) {
-    return /* @__PURE__ */ React.createElement(Box, { width, height, borderStyle: "round", borderColor: theme.dimGray, justifyContent: "center", alignItems: "center" }, /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray }, "No Art"));
-  }
-  if (loading && !imgPath) {
-    return /* @__PURE__ */ React.createElement(Box, { width, height, borderStyle: "round", borderColor: theme.purple, justifyContent: "center", alignItems: "center", flexDirection: "column" }, /* @__PURE__ */ React.createElement(BouncingDots, { color: theme.purple }), /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray, dimColor: true }, "Loading..."));
-  }
-  if (!imgPath && !loading || error) {
-    return /* @__PURE__ */ React.createElement(Box, { width, height, borderStyle: "round", borderColor: theme.dimGray, justifyContent: "center", alignItems: "center" }, /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray }, "[!] No art"));
-  }
-  return /* @__PURE__ */ React.createElement(Box, { width, height, borderStyle: "round", borderColor: theme.purple }, /* @__PURE__ */ React.createElement(Box, { width: Math.max(1, width - 2), height: Math.max(1, height - 2), overflow: "hidden" }, /* @__PURE__ */ React.createElement(Picture, { src: imgPath, width: Math.max(1, width - 2), height: Math.max(1, height - 2) })));
-}
-function SelectList({
-  items,
-  onSelect,
-  onBack,
-  title,
-  color = theme.purple,
-  showBorder = true,
-  showArtwork = false,
-  showNumbers = true,
-  enableSearch = false,
-  onAction,
-  onPageNext,
-  onPagePrev,
-  onSortToggle,
-  customKeyHint
-}) {
-  const { stdout } = useStdout();
-  const [termSize, setTermSize] = useState({ cols: stdout.columns || 80, rows: stdout.rows || 24 });
-  useEffect(() => {
-    const onResize = () => setTermSize({ cols: stdout.columns || 80, rows: stdout.rows || 24 });
-    stdout.on("resize", onResize);
-    return () => {
-      stdout.off("resize", onResize);
-    };
-  }, [stdout]);
-  const [selectedIndex, setSelectedIndex] = useState(0);
-  const [rippleIndex, setRippleIndex] = useState(-1);
-  const [ripplePhase, setRipplePhase] = useState(0);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [isSearching, setIsSearching] = useState(false);
-  const filteredItems = enableSearch && searchQuery ? items.filter((item) => {
-    const num = item.number?.toString() || "";
-    const itemLabel = typeof item.label === "string" ? item.label : String(item.label ?? "");
-    const label = itemLabel.toLowerCase();
-    const query = searchQuery.toLowerCase();
-    return num.startsWith(query) || label.includes(query);
-  }) : items;
-  const maxVisible = Math.min(10, filteredItems.length);
-  const startIdx = Math.max(0, Math.min(selectedIndex - Math.floor(maxVisible / 2), filteredItems.length - maxVisible));
-  const visibleItems = filteredItems.slice(startIdx, startIdx + maxVisible);
-  const selectedItem = filteredItems[selectedIndex];
-  useEffect(() => {
-    setSelectedIndex(0);
-  }, [searchQuery]);
-  useEffect(() => {
-    if (rippleIndex >= 0) {
-      const timer = setInterval(() => {
-        setRipplePhase((p) => {
-          if (p >= 5) {
-            clearInterval(timer);
-            setRippleIndex(-1);
-            return 0;
-          }
-          return p + 1;
-        });
-      }, 60);
-      return () => clearInterval(timer);
-    }
-  }, [rippleIndex]);
-  useInput((input, key) => {
-    if (enableSearch && input === "/" && !isSearching) {
-      setIsSearching(true);
-      return;
-    }
-    if (isSearching) {
-      if (key.escape) {
-        setIsSearching(false);
-        setSearchQuery("");
-      } else if (key.return) {
-        setIsSearching(false);
-      } else if (key.backspace || key.delete) {
-        setSearchQuery((q) => q.slice(0, -1));
-      } else if (input && input.length === 1 && !key.ctrl && !key.meta) {
-        setSearchQuery((q) => q + input);
-      }
-      return;
-    }
-    if (key.upArrow || input === "k") {
-      setSelectedIndex((i) => Math.max(0, i - 1));
-    } else if (key.downArrow || input === "j") {
-      setSelectedIndex((i) => Math.min(filteredItems.length - 1, i + 1));
-    } else if (key.return) {
-      if (filteredItems.length > 0) {
-        setRippleIndex(selectedIndex);
-        setRipplePhase(0);
-        setTimeout(() => {
-          onSelect(filteredItems[selectedIndex], selectedIndex);
-        }, 300);
-      }
-    } else if (input === "q") {
-      quitBus.emit("quit");
-    } else if (key.escape || input === "b" || key.leftArrow) {
-      if (searchQuery) {
-        setSearchQuery("");
-      } else if (onBack) {
-        onBack();
-      }
-    } else if (onPageNext && input === "n" && !isSearching) {
-      onPageNext();
-    } else if (onPagePrev && input === "p" && !isSearching) {
-      onPagePrev();
-    } else if (onSortToggle && input === "s" && !isSearching) {
-      onSortToggle();
-    } else if (onAction && (input === "d" || input === "a")) {
-      if (filteredItems.length > 0) {
-        onAction(input, filteredItems[selectedIndex]);
-      }
-    } else if (enableSearch && /^[0-9]$/.test(input)) {
-      setSearchQuery((q) => q + input);
-    } else if (showNumbers && /^[1-9]$/.test(input) && !enableSearch) {
-      const num = parseInt(input, 10) - 1 + startIdx;
-      if (num < filteredItems.length) {
-        setSelectedIndex(num);
-        setRippleIndex(num);
-        setRipplePhase(0);
-        setTimeout(() => {
-          onSelect(filteredItems[num], num);
-        }, 300);
-      }
-    }
-  });
-  const rippleChars = ["\u25CB", "\u25CE", "\u25CF", "\u25C9", "\u25CE", "\u25CB"];
-  const getRippleChar = (phase) => rippleChars[Math.min(phase, rippleChars.length - 1)];
-  const termWidth = process.stdout.columns || 80;
-  const maxLabelLen = Math.max(15, termWidth - 25);
-  const content = /* @__PURE__ */ React.createElement(Box, { flexDirection: "column" }, title && /* @__PURE__ */ React.createElement(Text, { color, bold: true }, title), title && /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray, dimColor: true }, customKeyHint || `\u2191\u2193: navigate \u2502 Enter: select \u2502 ${onPageNext || onPagePrev ? "n/p: page \u2502 " : ""}${onSortToggle ? "s: sort \u2502 " : ""}b: back${enableSearch ? " \u2502 Type number to jump" : ""}${onAction ? " \u2502 d: dl \u2502 a: dl all" : ""} \u2502 q: quit`), enableSearch && /* @__PURE__ */ React.createElement(Box, { marginTop: 1 }, /* @__PURE__ */ React.createElement(Text, { color: theme.cyan }, "[S] "), /* @__PURE__ */ React.createElement(Text, { color: searchQuery ? theme.white : theme.dimGray }, searchQuery || "Type episode number..."), searchQuery && /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray }, " (", filteredItems.length, " matches)")), /* @__PURE__ */ React.createElement(Box, { marginTop: title ? 1 : 0, flexDirection: "column" }, visibleItems.map((item, idx) => {
-    const actualIdx = startIdx + idx;
-    const isSelected = actualIdx === selectedIndex;
-    const isRippling = actualIdx === rippleIndex;
-    const rippleColor = isRippling ? blendHex(theme.purple, theme.pink, ripplePhase / 5) : color;
-    const indicator = isRippling ? getRippleChar(ripplePhase) : isSelected ? "\u25B8" : " ";
-    const displayNum = idx + 1;
-    const icon = item.icon ? `${item.icon} ` : "";
-    const badgeStr = item.badge ? ` (${item.badge})` : "";
-    const itemLabel = typeof item.label === "string" ? item.label : String(item.label ?? "");
-    const fullText = `${icon}${itemLabel}${badgeStr}`;
-    const labelText = fullText.length > maxLabelLen ? fullText.slice(0, maxLabelLen - 3) + "..." : fullText;
-    const numPrefix = showNumbers ? `${String(displayNum).padStart(2, " ")}) ` : "";
-    return /* @__PURE__ */ React.createElement(Box, { key: actualIdx }, /* @__PURE__ */ React.createElement(Text, { color: isRippling ? rippleColor : isSelected ? color : theme.dimGray }, indicator), showNumbers && /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray }, numPrefix), !showNumbers && /* @__PURE__ */ React.createElement(Text, null, " "), /* @__PURE__ */ React.createElement(Text, { color: isSelected ? theme.white : theme.lightGray, bold: isSelected }, labelText));
-  })), items.length > maxVisible && /* @__PURE__ */ React.createElement(Box, { marginTop: 1 }, /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray, dimColor: true }, "\u2500\u2500\u2500\u2500 ", selectedIndex + 1, "/", items.length, " \u2500\u2500\u2500\u2500")));
-  if (showArtwork) {
-    const isNarrow = termSize.cols < 70;
-    const artworkWidth = isNarrow ? Math.min(26, Math.max(16, termSize.cols - 6)) : 30;
-    const artworkHeight = isNarrow ? 8 : 15;
-    const titleText = typeof selectedItem?.label === "string" ? selectedItem.label : String(selectedItem?.label ?? "");
-    return /* @__PURE__ */ React.createElement(Box, { flexDirection: isNarrow ? "column" : "row" }, /* @__PURE__ */ React.createElement(Box, { flexDirection: "column", marginRight: isNarrow ? 0 : 2, marginBottom: isNarrow ? 1 : 0, width: artworkWidth, flexShrink: 0 }, /* @__PURE__ */ React.createElement(
-      AnimeArtwork,
-      {
-        title: titleText,
-        imageUrl: selectedItem?.imageUrl,
-        width: artworkWidth,
-        height: artworkHeight
-      }
-    ), selectedItem && /* @__PURE__ */ React.createElement(Box, { marginTop: 1 }, /* @__PURE__ */ React.createElement(Text, { color: theme.cyan, wrap: "truncate-end" }, titleText.slice(0, Math.max(10, artworkWidth - 2))))), showBorder ? /* @__PURE__ */ React.createElement(Box, { flexDirection: "column", borderStyle: "round", borderColor: color, paddingX: 1, paddingY: 1, flexGrow: 1 }, content) : /* @__PURE__ */ React.createElement(Box, { flexDirection: "column", flexGrow: 1 }, content));
-  }
-  if (showBorder) {
-    return /* @__PURE__ */ React.createElement(Box, { flexDirection: "column", borderStyle: "round", borderColor: color, paddingX: 1, paddingY: 1 }, content);
-  }
-  return content;
-}
-function InputBox({ label, onSubmit, onCancel, placeholder = "", color = theme.purple }) {
-  const [value, setValue] = useState("");
-  useInput((input, key) => {
-    if (key.escape && onCancel) {
-      onCancel();
-    }
-  });
-  return /* @__PURE__ */ React.createElement(Box, { flexDirection: "column" }, label && /* @__PURE__ */ React.createElement(Text, { color: theme.pink, bold: true }, label), /* @__PURE__ */ React.createElement(Box, { marginTop: 1, borderStyle: "round", borderColor: color, paddingX: 1 }, /* @__PURE__ */ React.createElement(Text, { color }, "\u276F "), /* @__PURE__ */ React.createElement(
-    TextInput,
-    {
-      value,
-      onChange: setValue,
-      onSubmit: (v) => v.trim() && onSubmit(v.trim()),
-      placeholder
-    }
-  )), /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray, dimColor: true }, "Enter: confirm \u2502 Escape: cancel"));
-}
-function StatusBar({ message, type = "info", loading = false }) {
-  const [pulsePhase, setPulsePhase] = useState(0);
-  useEffect(() => {
-    const timer = setInterval(() => setPulsePhase((p) => (p + 1) % 20), 150);
-    return () => clearInterval(timer);
-  }, []);
-  const colors = {
-    info: theme.blue,
-    success: theme.success,
-    warning: theme.warning,
-    error: theme.error
-  };
-  const icons = {
-    info: "[i]",
-    success: "[+]",
-    warning: "[!]",
-    error: "[x]"
-  };
-  const baseBorderColor = type === "success" ? theme.success : type === "error" ? theme.error : type === "warning" ? theme.warning : theme.dimGray;
-  const brightness = Math.sin(pulsePhase * 0.3) * 0.2 + 0.8;
-  const borderColor = blendHex(baseBorderColor, theme.dimGray, 1 - brightness);
-  return /* @__PURE__ */ React.createElement(Box, { borderStyle: "single", borderColor, paddingX: 1 }, loading ? /* @__PURE__ */ React.createElement(Spinner, { color: colors[type], text: message }) : /* @__PURE__ */ React.createElement(Text, null, /* @__PURE__ */ React.createElement(Text, { color: colors[type], bold: true }, icons[type]), /* @__PURE__ */ React.createElement(Text, { color: theme.lightGray }, " ", message)));
-}
-async function getJson(path4) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15e3);
-  try {
-    const res = await fetch(`${API_BASE}${path4}`, { signal: controller.signal });
-    const text = await res.text();
-    let body;
-    try {
-      body = JSON.parse(text);
-    } catch {
-      const snippet = text.slice(0, 100).replace(/\s+/g, " ").trim();
-      throw new Error(`Non-JSON response (HTTP ${res.status}): ${snippet || "(empty response)"}`);
-    }
-    if (!res.ok || !body?.success) {
-      throw new Error(body?.error || `HTTP ${res.status}`);
-    }
-    return body.data;
-  } catch (err) {
-    if (err.name === "AbortError") {
-      throw new Error(`Request timed out after 15s: ${path4}`);
-    }
-    throw err;
-  } finally {
-    clearTimeout(timer);
-  }
-}
+// src/services/player.ts
 function getPlayerCommand() {
-  const candidates = ["mpv", "vlc", "iina"];
-  for (const cmd of candidates) {
+  for (const cmd of ["mpv", "vlc", "iina"]) {
     try {
       const result = spawnSync("which", [cmd], { encoding: "utf8" });
-      if (result.status === 0 && result.stdout.trim()) {
-        return cmd;
-      }
+      if (result.status === 0 && result.stdout.trim()) return cmd;
     } catch {
     }
   }
@@ -1410,21 +2204,56 @@ function resolvePlayerCommand(settings) {
   if (settings.player && settings.player !== "auto") return settings.player;
   return getPlayerCommand() || "mpv";
 }
-function buildPlayerArgs(player, url, headers, title, subtitle, options) {
+function isWebTorrentAvailable() {
+  try {
+    const bin = os4.platform() === "win32" ? "webtorrent.cmd" : "webtorrent";
+    const res = spawnSync(bin, ["--version"], { stdio: "ignore" });
+    return res.status === 0;
+  } catch {
+    return false;
+  }
+}
+function isEnglishSubtitle(track) {
+  const label = String(track.label || "").trim();
+  const lang = String(track.lang || "").trim();
+  return /^en([_-]|$)/i.test(lang) || /^eng\b/i.test(lang) || /\benglish\b/i.test(label) || /^en\b/i.test(label);
+}
+function normalizeSubtitleTracks(rawTracks, fallbackSubtitle) {
+  const seen = /* @__PURE__ */ new Set();
+  const list = [];
+  if (Array.isArray(rawTracks)) {
+    for (const t of rawTracks) {
+      const src = t?.src || t?.url || t?.file;
+      if (!src || typeof src !== "string" || seen.has(src)) continue;
+      seen.add(src);
+      list.push({
+        src,
+        label: t.label || t.lang || "Subtitle",
+        lang: t.lang || "",
+        default: Boolean(t.default)
+      });
+    }
+  }
+  if (fallbackSubtitle && typeof fallbackSubtitle === "string" && !seen.has(fallbackSubtitle)) {
+    list.push({ src: fallbackSubtitle, label: "Subtitle", lang: "", default: false });
+  }
+  list.sort((a, b) => {
+    const aEng = isEnglishSubtitle(a) ? 1 : 0;
+    const bEng = isEnglishSubtitle(b) ? 1 : 0;
+    if (aEng !== bEng) return bEng - aEng;
+    if (a.default !== b.default) return (b.default ? 1 : 0) - (a.default ? 1 : 0);
+    return 0;
+  });
+  return list;
+}
+function buildPlayerArgs(player, url, headers, title, subtitlesInput, options) {
+  const tracks = Array.isArray(subtitlesInput) ? normalizeSubtitleTracks(subtitlesInput) : subtitlesInput ? [{ src: subtitlesInput, label: "English", lang: "en", default: true }] : [];
   if (player === "vlc") {
     const args2 = [url];
-    if (headers?.Referer) {
-      args2.push(`--http-referrer=${headers.Referer}`);
-    }
-    if (headers?.["User-Agent"]) {
-      args2.push(`--http-user-agent=${headers["User-Agent"]}`);
-    }
-    if (title) {
-      args2.push(`--meta-title=${title}`);
-    }
-    if (subtitle) {
-      args2.push(`--sub-file=${subtitle}`);
-    }
+    if (headers?.Referer) args2.push(`--http-referrer=${headers.Referer}`);
+    if (headers?.["User-Agent"]) args2.push(`--http-user-agent=${headers["User-Agent"]}`);
+    if (title) args2.push(`--meta-title=${title}`);
+    if (tracks[0]?.src) args2.push(`--sub-file=${tracks[0].src}`);
     if (options?.audioType === "sub") {
       args2.push("--sub-language=en,eng", "--audio-language=ja,jpn");
     } else if (options?.audioType === "dub") {
@@ -1435,82 +2264,2413 @@ function buildPlayerArgs(player, url, headers, title, subtitle, options) {
   }
   const args = [url];
   if (headers) {
-    Object.entries(headers).forEach(([k, v]) => {
+    for (const [k, v] of Object.entries(headers)) {
       args.push(`--http-header-fields-append=${k}: ${v}`);
-    });
+    }
   }
   if (title) {
-    args.push(`--title=${title}`);
-    args.push(`--force-media-title=${title}`);
+    args.push(`--title=${title}`, `--force-media-title=${title}`);
   }
-  if (subtitle) {
-    args.push(`--sub-file=${subtitle}`);
+  for (const t of tracks) {
+    args.push(`--sub-file=${t.src}`);
   }
   if (options?.audioType === "sub") {
-    args.push("--alang=jpn,ja,Japanese");
-    args.push("--slang=eng,en,English");
+    args.push("--alang=jpn,ja,Japanese", "--slang=eng,en,English");
+    if (tracks.length > 0) {
+      args.push("--sid=1");
+    }
   } else if (options?.audioType === "dub") {
     args.push("--alang=eng,en,English");
+    if (tracks.length > 0) {
+      args.push("--slang=eng,en,English");
+    }
+  } else {
+    args.push("--slang=eng,en,English");
+    if (tracks.length > 0) args.push("--sid=1");
   }
-  if (options?.skipArgs && options.skipArgs.length > 0) {
+  if (options?.anime4k && isAnime4kInstalled()) {
+    const shaders = getAnime4kShaders(options.anime4kMode || "A");
+    if (shaders) args.push(`--glsl-shaders=${shaders}`);
+  }
+  if (options?.skipArgs?.length) {
     args.push(...options.skipArgs);
   }
   return args;
 }
-function SettingsScreen({ settings, onUpdate, onBack }) {
-  const { stdout } = useStdout();
-  const [termSize, setTermSize] = useState({ cols: stdout.columns || 80, rows: stdout.rows || 24 });
-  useEffect(() => {
-    const onResize = () => setTermSize({ cols: stdout.columns || 80, rows: stdout.rows || 24 });
-    stdout.on("resize", onResize);
+function stopChildProcess(proc) {
+  if (!proc?.pid) return;
+  try {
+    if (os4.platform() === "win32") {
+      spawnSync("taskkill", ["/PID", String(proc.pid), "/T", "/F"], { stdio: "ignore" });
+    } else {
+      process.kill(proc.pid, "SIGKILL");
+    }
+  } catch {
+  }
+}
+async function resolveEpisodeProviders(opts) {
+  const { animeInfo, animeTitle, epNo, episodeId, mode, settings, onStatus } = opts;
+  const epIdParts = String(episodeId || "").split("::");
+  const malId = epIdParts[0] === "ep" && epIdParts[1] === "jikan" ? Number(epIdParts[2]) : epIdParts[0] === "ep" && !isNaN(Number(epIdParts[1])) ? Number(epIdParts[1]) : animeInfo?.malId || void 0;
+  const anilistId = animeInfo?.anilistId || (String(animeInfo?.id || "").startsWith("anilist::") ? String(animeInfo?.id).replace("anilist::", "") : "");
+  const englishTitle = animeInfo?.titles?.english || "";
+  const romajiTitle = animeInfo?.titles?.romaji || animeInfo?.jname || "";
+  const nativeTitle = animeInfo?.titles?.native || "";
+  const year = animeInfo?.year || "";
+  const providers = [];
+  const localFile = getLocalEpisodePath(animeTitle, epNo, settings);
+  if (fs6.existsSync(localFile)) {
+    const localVtt = localFile.replace(/\.mp4$/i, ".vtt");
+    const localSubs = fs6.existsSync(localVtt) ? [{ src: localVtt, label: "English", lang: "en", default: true }] : [];
+    providers.push({
+      name: "Local File (Downloaded)",
+      type: "direct",
+      url: localFile,
+      subtitle: localSubs[0]?.src,
+      subtitles: localSubs
+    });
+  }
+  onStatus?.(`Resolving stream for Episode ${epNo}...`);
+  const queryParams = new URLSearchParams({ title: animeTitle, epNo: String(epNo), mode });
+  if (malId) queryParams.set("malId", String(malId));
+  if (anilistId) queryParams.set("anilistId", String(anilistId));
+  if (englishTitle) queryParams.set("englishTitle", englishTitle);
+  if (romajiTitle) queryParams.set("romajiTitle", romajiTitle);
+  if (nativeTitle) queryParams.set("nativeTitle", nativeTitle);
+  if (year) queryParams.set("year", String(year));
+  let streamRes = null;
+  try {
+    streamRes = await getJson(`/api/resolve-stream?${queryParams.toString()}`);
+  } catch (err) {
+    streamRes = { candidates: [], attempts: err.attempts || [] };
+  }
+  const candidates = streamRes?.candidates || (streamRes?.url ? [streamRes] : []);
+  const attempts = streamRes?.attempts || [];
+  for (const c of candidates) {
+    if (c.url) {
+      let headers = c.headers;
+      if (c.referer) {
+        try {
+          headers = { Referer: c.referer, Origin: new URL(c.referer).origin };
+        } catch {
+          headers = { Referer: c.referer };
+        }
+      }
+      const subtitles = normalizeSubtitleTracks(c.subtitleTracks || streamRes?.subtitleTracks, c.subtitle || streamRes?.subtitle);
+      providers.push({
+        name: `${c.provider || "Provider"} (${c.quality || c.type?.toUpperCase() || "Stream"})`,
+        type: c.type || "direct",
+        url: c.url,
+        subtitle: subtitles[0]?.src,
+        subtitles,
+        headers,
+        candidate: c
+      });
+    }
+  }
+  if (providers.length === 0) {
+    onStatus?.("No direct stream found, searching Nyaa torrents...");
+    const torrentParams = new URLSearchParams({ title: animeTitle, ep: String(epNo) });
+    if (romajiTitle) torrentParams.set("romajiTitle", romajiTitle);
+    if (englishTitle) torrentParams.set("englishTitle", englishTitle);
+    let torrentData = null;
+    try {
+      const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error("Torrent search timeout")), 12e3));
+      torrentData = await Promise.race([getJson(`/api/torrent?${torrentParams.toString()}`), timeoutPromise]);
+    } catch {
+      torrentData = null;
+    }
+    if (torrentData?.magnet || torrentData?.torrentUrl) {
+      providers.push({
+        name: `Nyaa (Torrent: ${torrentData.title ? torrentData.title.slice(0, 32) : "1080p"})`,
+        type: "torrent",
+        magnet: torrentData.magnet,
+        url: torrentData.torrentUrl,
+        candidate: torrentData
+      });
+    }
+  }
+  return { providers, attempts, malId };
+}
+async function launchProviderPlayback(opts) {
+  const {
+    provider,
+    providerIndex,
+    providerList,
+    attempts,
+    settings,
+    epNo,
+    malId,
+    animeTitle,
+    mode,
+    onProcess,
+    onProviderSwitch,
+    onStatus
+  } = opts;
+  const cmd = resolvePlayerCommand(settings);
+  const tryNext = (reason) => {
+    const nextIdx = providerIndex + 1;
+    if (nextIdx < providerList.length) {
+      const next = providerList[nextIdx];
+      onProviderSwitch(nextIdx);
+      onStatus(`${provider.name} failed (${reason}). Trying ${next.name}...`, "warning", true);
+      launchProviderPlayback({ ...opts, provider: next, providerIndex: nextIdx });
+    } else {
+      const summary = attempts.length ? attempts.map((a) => `${a.provider}: ${a.error || (a.success ? "ok" : "failed")}`).join("; ") : reason;
+      onStatus(`All candidates failed: ${summary}`, "error", false);
+    }
+  };
+  if (provider.type === "torrent") {
+    if (!isWebTorrentAvailable()) {
+      onStatus('WebTorrent CLI is not installed. Run "npm install -g webtorrent-cli".', "error", false);
+      return;
+    }
+    onStatus(`Starting ${provider.name}...`, "success", false);
+    const wtCmd = os4.platform() === "win32" ? "webtorrent.cmd" : "webtorrent";
+    const playerFlag = cmd === "vlc" ? "--vlc" : "--mpv";
+    const proc2 = spawn2(wtCmd, [provider.magnet || provider.url, playerFlag], { stdio: "ignore", detached: true, shell: false });
+    onProcess(proc2);
+    proc2.on("error", (err) => onStatus(`Failed to launch webtorrent: ${err.message}`, "error", false));
+    proc2.unref();
+    return;
+  }
+  if (provider.type === "embed" && provider.url) {
+    onStatus(`Opening ${provider.name} in browser...`, "info", false);
+    try {
+      let bCmd = "xdg-open";
+      let bArgs = [provider.url];
+      if (process.platform === "darwin") bCmd = "open";
+      else if (process.platform === "win32") {
+        bCmd = "cmd";
+        bArgs = ["/c", "start", "", provider.url];
+      }
+      const bChild = spawn2(bCmd, bArgs, { stdio: "ignore", detached: true });
+      bChild.on("error", (err) => onStatus(`Failed to open browser: ${err.message}`, "error", false));
+      bChild.unref();
+    } catch (err) {
+      onStatus(`Failed to open browser: ${err.message}`, "error", false);
+    }
+    return;
+  }
+  onStatus(`Starting ${provider.name} in ${cmd.toUpperCase()}...`, "success", false);
+  let skipArgs = [];
+  if (cmd === "mpv" && settings.skipMode && settings.skipMode !== "off" && malId) {
+    try {
+      skipArgs = await getMpvSkipArgs(malId, epNo, settings.skipMode);
+    } catch {
+    }
+  }
+  const subInput = provider.subtitles?.length ? provider.subtitles : provider.subtitle;
+  const args = buildPlayerArgs(cmd, provider.url, provider.headers, `${animeTitle}, Episode ${epNo}`, subInput, {
+    audioType: mode,
+    skipArgs,
+    anime4k: settings.anime4k,
+    anime4kMode: settings.anime4kMode
+  });
+  const proc = spawn2(cmd, args, { stdio: "ignore" });
+  onProcess(proc);
+  let fiveSecPassed = false;
+  const timer = setTimeout(() => {
+    fiveSecPassed = true;
+  }, 5e3);
+  proc.on("error", (err) => {
+    clearTimeout(timer);
+    tryNext(`Launch error: ${err.message}`);
+  });
+  proc.on("exit", (code) => {
+    clearTimeout(timer);
+    if (!fiveSecPassed && code !== 0 && code !== null) {
+      tryNext(`Player exited with code ${code}`);
+    }
+  });
+  proc.unref();
+}
+function launchTrailer(animeInfo, settings) {
+  const trailer = animeInfo?.trailer;
+  let trailerUrl = trailer?.url;
+  if (!trailerUrl && trailer?.id) {
+    trailerUrl = !trailer.site || trailer.site.toLowerCase() === "youtube" ? `https://www.youtube.com/watch?v=${trailer.id}` : trailer.id;
+  }
+  if (!trailerUrl) return { ok: false, message: "No trailer available" };
+  const cmd = resolvePlayerCommand(settings);
+  const title = `NY-CLI Trailer: ${getAnimeDisplayTitle(animeInfo)}`;
+  const args = cmd === "mpv" ? [`--title=${title}`, trailerUrl] : [trailerUrl];
+  try {
+    const proc = spawn2(cmd, args, { stdio: "ignore", detached: true });
+    proc.unref();
+    return { ok: true, message: `Playing trailer in ${cmd.toUpperCase()}` };
+  } catch (err) {
+    return { ok: false, message: `Failed to launch player: ${err.message}` };
+  }
+}
+
+// src/services/downloader.ts
+import fs7 from "node:fs";
+import os5 from "node:os";
+import path5 from "node:path";
+import { spawn as spawn3, spawnSync as spawnSync2 } from "node:child_process";
+function hasTool(cmd, flag = "--version") {
+  try {
+    return spawnSync2(cmd, [flag], { stdio: "pipe" }).status === 0;
+  } catch {
+    return false;
+  }
+}
+async function executeDownloadTask(task, settings, onPatch) {
+  try {
+    const epIdParts = String(task.id || "").split("::");
+    const malId = task.malId || (epIdParts[0] === "ep" && epIdParts[1] === "jikan" ? Number(epIdParts[2]) : epIdParts[0] === "ep" && !isNaN(Number(epIdParts[1])) ? Number(epIdParts[1]) : void 0);
+    const safeTitle = (task.animeTitle || "Anime").replace(/[^a-zA-Z0-9_\-]/g, "_");
+    const outDir = path5.join(getEffectiveDownloadDir(settings), safeTitle);
+    const qParams = new URLSearchParams({
+      title: task.animeTitle,
+      epNo: String(task.episodeNumber),
+      mode: task.audioMode || "sub"
+    });
+    if (malId) qParams.set("malId", String(malId));
+    if (task.anilistId) qParams.set("anilistId", String(task.anilistId));
+    if (task.titles?.english) qParams.set("englishTitle", task.titles.english);
+    if (task.titles?.romaji) qParams.set("romajiTitle", task.titles.romaji);
+    if (task.titles?.native) qParams.set("nativeTitle", task.titles.native);
+    if (task.year) qParams.set("year", String(task.year));
+    let backendStreamRes = null;
+    try {
+      backendStreamRes = await getJson(`/api/resolve-stream?${qParams.toString()}`);
+    } catch {
+      backendStreamRes = null;
+    }
+    const candidates = backendStreamRes?.candidates || (backendStreamRes?.url ? [backendStreamRes] : []);
+    const backendStream = candidates.find((c) => c.type === "hls" || c.type === "mp4") || candidates[0];
+    const candidateTracks = backendStream?.subtitleTracks || backendStreamRes?.subtitleTracks || [];
+    const subTrack = candidateTracks.find((t) => t.default || /eng|english/i.test(t.label || t.lang || "")) || candidateTracks[0];
+    const subUrl = subTrack?.src || backendStream?.subtitle || backendStreamRes?.subtitle;
+    let streamUrl = "";
+    let streamHeaders = {};
+    let isTorrent = false;
+    let magnetLink = "";
+    if (backendStream?.url) {
+      streamUrl = backendStream.url;
+      if (backendStream.referer) {
+        try {
+          streamHeaders = { Referer: backendStream.referer, Origin: new URL(backendStream.referer).origin };
+        } catch {
+          streamHeaders = { Referer: backendStream.referer };
+        }
+      } else if (backendStream.headers) {
+        streamHeaders = backendStream.headers;
+      }
+    } else {
+      onPatch({ message: "No direct stream \u2014 searching torrent..." });
+      const tParams = new URLSearchParams({ title: task.animeTitle, ep: String(task.episodeNumber) });
+      if (task.titles?.romaji) tParams.set("romajiTitle", task.titles.romaji);
+      if (task.titles?.english) tParams.set("englishTitle", task.titles.english);
+      const torrentData = await getJson(`/api/torrent?${tParams.toString()}`).catch(() => null);
+      if (torrentData?.magnet || torrentData?.torrentUrl) {
+        magnetLink = torrentData.magnet || torrentData.torrentUrl;
+        isTorrent = true;
+      }
+    }
+    if (isTorrent && magnetLink) {
+      if (!isWebTorrentAvailable()) {
+        onPatch({ status: "error", message: "WebTorrent CLI not installed (npm install -g webtorrent-cli)." });
+        return;
+      }
+      if (!fs7.existsSync(outDir)) fs7.mkdirSync(outDir, { recursive: true });
+      onPatch({ message: "Downloading Torrent..." });
+      const wtCmd = os5.platform() === "win32" ? "webtorrent.cmd" : "webtorrent";
+      const wtProcess = spawn3(wtCmd, ["download", magnetLink, "-o", outDir], { shell: false });
+      let lastProgress = -1;
+      let finished = false;
+      const stallTimer = setInterval(() => {
+        if (finished) {
+          clearInterval(stallTimer);
+          return;
+        }
+        if (lastProgress === -2) return;
+      }, 75e3);
+      await new Promise((resolve) => {
+        let currentProgress = 0;
+        const watchdog = setInterval(() => {
+          if (finished) {
+            clearInterval(watchdog);
+            return;
+          }
+          if (currentProgress === lastProgress) {
+            finished = true;
+            clearInterval(watchdog);
+            try {
+              wtProcess.kill();
+            } catch {
+            }
+            onPatch({ status: "error", message: "No seeders found \u2014 stalled" });
+            resolve();
+          } else {
+            lastProgress = currentProgress;
+          }
+        }, 75e3);
+        wtProcess.stdout.on("data", (data) => {
+          const output = data.toString();
+          const progressMatch = output.match(/(\d+(?:\.\d+)?)%/);
+          if (progressMatch) {
+            currentProgress = Math.min(100, Math.floor(parseFloat(progressMatch[1])));
+            const speedMatch = output.match(/([0-9.]+ [KMG]B\/s)/);
+            onPatch({ progress: currentProgress, message: speedMatch ? `Speed: ${speedMatch[1]}` : "Downloading Torrent..." });
+          }
+        });
+        wtProcess.on("close", (code) => {
+          clearInterval(stallTimer);
+          clearInterval(watchdog);
+          if (finished) return;
+          finished = true;
+          onPatch({
+            status: code === 0 ? "completed" : "error",
+            message: code === 0 ? "Completed" : "WebTorrent Error",
+            progress: code === 0 ? 100 : currentProgress
+          });
+          resolve();
+        });
+        wtProcess.on("error", (err) => {
+          clearInterval(stallTimer);
+          clearInterval(watchdog);
+          if (finished) return;
+          finished = true;
+          onPatch({ status: "error", message: `WebTorrent error: ${err.message}` });
+          resolve();
+        });
+      });
+      return;
+    }
+    if (!streamUrl) {
+      onPatch({ status: "error", message: "No stream or torrent found" });
+      return;
+    }
+    const hasFfmpeg = hasTool("ffmpeg", "-version");
+    const hasYtDlp = hasTool("yt-dlp", "--version");
+    if (!hasFfmpeg && !hasYtDlp) {
+      onPatch({ status: "error", message: "Install ffmpeg or yt-dlp to download streams." });
+      return;
+    }
+    if (!fs7.existsSync(outDir)) fs7.mkdirSync(outDir, { recursive: true });
+    const filename = path5.join(outDir, `${safeTitle}_Ep${task.episodeNumber}.mp4`);
+    let subFilename = "";
+    if (subUrl) {
+      try {
+        onPatch({ message: "Downloading subtitles..." });
+        const subHeaders = {};
+        if (streamHeaders?.Referer) subHeaders.Referer = streamHeaders.Referer;
+        if (streamHeaders?.["User-Agent"]) subHeaders["User-Agent"] = streamHeaders["User-Agent"];
+        const subRes = await fetch(subUrl, { headers: subHeaders, signal: AbortSignal.timeout(1e4) });
+        if (subRes.ok) {
+          const vttContent = await subRes.text();
+          if (vttContent && (vttContent.includes("WEBVTT") || vttContent.includes("-->"))) {
+            subFilename = path5.join(outDir, `${safeTitle}_Ep${task.episodeNumber}.vtt`);
+            fs7.writeFileSync(subFilename, vttContent, "utf8");
+          }
+        }
+      } catch {
+      }
+    }
+    if (hasFfmpeg) {
+      onPatch({ message: "Downloading via FFmpeg..." });
+      const ffmpegArgs = [
+        "-y",
+        "-allowed_extensions",
+        "ALL",
+        "-allowed_segment_extensions",
+        "ALL",
+        "-extension_picky",
+        "0"
+      ];
+      let customHeaders = "";
+      if (streamHeaders?.Referer) customHeaders += `Referer: ${streamHeaders.Referer}\r
+`;
+      if (streamHeaders?.["User-Agent"] || streamHeaders?.["user-agent"]) {
+        customHeaders += `User-Agent: ${streamHeaders["User-Agent"] || streamHeaders["user-agent"]}\r
+`;
+      } else {
+        customHeaders += "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36\r\n";
+      }
+      ffmpegArgs.push("-headers", customHeaders);
+      if (subFilename && fs7.existsSync(subFilename)) {
+        ffmpegArgs.push(
+          "-i",
+          streamUrl,
+          "-i",
+          subFilename,
+          "-c:v",
+          "copy",
+          "-c:a",
+          "copy",
+          "-c:s",
+          "mov_text",
+          "-metadata:s:s:0",
+          "language=eng",
+          "-bsf:a",
+          "aac_adtstoasc",
+          "-progress",
+          "pipe:1",
+          "-nostats",
+          filename
+        );
+      } else {
+        ffmpegArgs.push("-i", streamUrl, "-c", "copy", "-bsf:a", "aac_adtstoasc", "-progress", "pipe:1", "-nostats", filename);
+      }
+      await new Promise((resolve) => {
+        const ffmpegProc = spawn3("ffmpeg", ffmpegArgs);
+        let durationUs = 0;
+        ffmpegProc.stderr.on("data", (data) => {
+          const out = data.toString();
+          if (!durationUs) {
+            const m = out.match(/Duration: (\d{2}):(\d{2}):(\d{2})\.(\d{2})/);
+            if (m) durationUs = (parseInt(m[1], 10) * 3600 + parseInt(m[2], 10) * 60 + parseInt(m[3], 10)) * 1e6;
+          }
+        });
+        ffmpegProc.stdout.on("data", (data) => {
+          const out = data.toString();
+          const timeMatch = out.match(/out_time_us=(\d+)/);
+          const speedMatch = out.match(/speed=\s*([0-9.]+x)/);
+          const speed = speedMatch ? speedMatch[1] : "";
+          if (timeMatch) {
+            const timeUs = parseInt(timeMatch[1], 10);
+            if (durationUs > 0) {
+              const progress = Math.min(100, Math.max(0, Math.floor(timeUs / durationUs * 100)));
+              onPatch({ progress, message: speed ? `Downloading (${speed})...` : "Downloading..." });
+            } else {
+              const sec = Math.floor(timeUs / 1e6);
+              onPatch({ message: `Downloaded ${Math.floor(sec / 60)}m${sec % 60}s${speed ? ` (${speed})` : ""}...` });
+            }
+          }
+        });
+        ffmpegProc.on("close", (code) => {
+          onPatch({
+            status: code === 0 ? "completed" : "error",
+            message: code === 0 ? "Completed" : `FFmpeg error (exit ${code})`,
+            progress: code === 0 ? 100 : task.progress
+          });
+          resolve();
+        });
+        ffmpegProc.on("error", (err) => {
+          onPatch({ status: "error", message: `Failed to launch ffmpeg: ${err.message}` });
+          resolve();
+        });
+      });
+    } else {
+      onPatch({ message: "Downloading via yt-dlp..." });
+      const ytdlpArgs = [
+        "--no-playlist",
+        "--downloader-args",
+        "ffmpeg_i:-extension_picky 0 -allowed_extensions ALL -allowed_segment_extensions ALL",
+        streamUrl,
+        "-o",
+        filename
+      ];
+      if (streamHeaders?.Referer) ytdlpArgs.push("--referer", streamHeaders.Referer);
+      ytdlpArgs.push("--add-header", "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
+      await new Promise((resolve) => {
+        const proc = spawn3("yt-dlp", ytdlpArgs);
+        proc.stdout.on("data", (data) => {
+          const out = data.toString();
+          const pct = out.match(/(\d+(?:\.\d+)?)%/);
+          const spd = out.match(/at\s+([0-9.]+[KMG]i?B\/s)/);
+          if (pct) {
+            onPatch({
+              progress: Math.min(100, Math.floor(parseFloat(pct[1]))),
+              message: spd ? `Downloading (${spd[1]})...` : "Downloading..."
+            });
+          }
+        });
+        proc.on("close", (code) => {
+          onPatch({
+            status: code === 0 ? "completed" : "error",
+            message: code === 0 ? "Completed" : `yt-dlp error (exit ${code})`,
+            progress: code === 0 ? 100 : task.progress
+          });
+          resolve();
+        });
+        proc.on("error", (err) => {
+          onPatch({ status: "error", message: `Failed to launch yt-dlp: ${err.message}` });
+          resolve();
+        });
+      });
+    }
+  } catch (err) {
+    onPatch({ status: "error", message: err?.message || "Download error" });
+  }
+}
+
+// src/tui/components/CockpitHeader.tsx
+import React3 from "react";
+import { Box as Box3, Text as Text3 } from "ink";
+
+// src/tui/components/AnimeEffects.tsx
+import { EventEmitter } from "node:events";
+import React, { useEffect as useEffect2, useState as useState2 } from "react";
+import { Box, Text, useInput } from "ink";
+var artworkRedrawBus = new EventEmitter();
+artworkRedrawBus.setMaxListeners(32);
+var sharedAnimBus = new EventEmitter();
+sharedAnimBus.setMaxListeners(64);
+var sharedPhase = 0;
+var sharedTimer = null;
+var sharedSubscribers = 0;
+var pixelPosterCount = 0;
+function registerPixelPoster(active) {
+  if (!active) return () => {
+  };
+  pixelPosterCount++;
+  restartSharedTimerIfRunning();
+  return () => {
+    pixelPosterCount = Math.max(0, pixelPosterCount - 1);
+    restartSharedTimerIfRunning();
+  };
+}
+function startSharedTimer() {
+  if (sharedTimer) return;
+  const intervalMs = pixelPosterCount > 0 ? 420 : 180;
+  sharedTimer = setInterval(() => {
+    sharedPhase = (sharedPhase + 1) % 1200;
+    sharedAnimBus.emit("tick", sharedPhase);
+    if (pixelPosterCount > 0) {
+      setTimeout(() => artworkRedrawBus.emit("redraw"), 48).unref?.();
+    }
+  }, intervalMs);
+  sharedTimer.unref?.();
+}
+function restartSharedTimerIfRunning() {
+  if (!sharedTimer) return;
+  clearInterval(sharedTimer);
+  sharedTimer = null;
+  startSharedTimer();
+}
+function useSharedAnimationPhase(active) {
+  const [phase, setPhase] = useState2(sharedPhase);
+  useEffect2(() => {
+    if (!active) return;
+    sharedSubscribers++;
+    startSharedTimer();
+    const onTick = (p) => setPhase(p);
+    sharedAnimBus.on("tick", onTick);
     return () => {
-      stdout.off("resize", onResize);
+      sharedAnimBus.off("tick", onTick);
+      sharedSubscribers = Math.max(0, sharedSubscribers - 1);
+      if (sharedSubscribers === 0 && sharedTimer) {
+        clearInterval(sharedTimer);
+        sharedTimer = null;
+      }
     };
-  }, [stdout]);
-  const [selectedIndex, setSelectedIndex] = useState(0);
-  const [downloading, setDownloading] = useState(false);
-  const [downloadStatus, setDownloadStatus] = useState("");
-  const anime4kInstalled = isAnime4kInstalled();
-  const modes = ["A", "B", "C", "A+A", "B+B", "C+A"];
-  const players = ["auto", "mpv", "vlc"];
-  const skipModes = ["off", "chapters", "auto"];
-  const PROVIDER_ITEMS = [
-    { key: "hianime", label: "HiAnime (Tier 1 - HLS)" },
-    { key: "senshi", label: "Senshi (Tier 1 - HLS)" },
-    { key: "vidsrc", label: "VidSrc (Tier 2 - Embed)" },
-    { key: "allanime", label: "AllAnime (Tier 1)" },
-    { key: "anidb", label: "AniDB (Tier 1)" },
-    { key: "anipub", label: "AniPub (Tier 2)" },
-    { key: "owais", label: "Owais (Tier 2)" }
-  ];
+  }, [active]);
+  return phase;
+}
+var SAKURA_GLYPHS = ["\u2726", "\uFF61", "\u22C6", "\xB7", "\u2727", "\xB0"];
+function AnimatedHeroBanner({
+  animations,
+  showParticles = true
+}) {
+  const phase = useSharedAnimationPhase(animations) % 60;
+  return /* @__PURE__ */ React.createElement(Box, { flexDirection: "column", alignItems: "center" }, ASCII_BANNER.map((line, row) => {
+    const leftIdx = (row + Math.floor(phase / 3)) % SAKURA_GLYPHS.length;
+    const rightIdx = (row + 3 + Math.floor(phase / 4)) % SAKURA_GLYPHS.length;
+    const posL = animations ? (row + Math.floor(phase / 4)) % 5 : row % 5;
+    const posR = 4 - posL;
+    const leftTrack = " ".repeat(posL) + SAKURA_GLYPHS[leftIdx] + " ".repeat(5 - posL);
+    const rightTrack = " ".repeat(posR) + SAKURA_GLYPHS[rightIdx] + " ".repeat(5 - posR);
+    const pColorL = gradientColor(row + phase, 60, SAKURA_GRADIENT);
+    const pColorR = gradientColor(row + 20 + phase, 60, SAKURA_GRADIENT);
+    const segSize = 4;
+    const segments = [];
+    for (let col = 0; col < line.length; col += segSize) {
+      const idx = (row * 2 + Math.floor(col / segSize) + Math.floor(phase / 2)) % 24;
+      segments.push({
+        text: line.slice(col, col + segSize),
+        color: gradientColor(idx, 24)
+      });
+    }
+    return /* @__PURE__ */ React.createElement(Box, { key: row, justifyContent: "center" }, showParticles ? /* @__PURE__ */ React.createElement(Text, { color: pColorL, dimColor: row % 2 === 1 }, leftTrack) : null, /* @__PURE__ */ React.createElement(Text, { bold: true }, segments.map((seg, i) => /* @__PURE__ */ React.createElement(Text, { key: i, color: seg.color }, seg.text))), showParticles ? /* @__PURE__ */ React.createElement(Text, { color: pColorR, dimColor: row % 2 === 0 }, rightTrack) : null);
+  }));
+}
+function ShimmerText({
+  text,
+  animations = true
+}) {
+  const rawPhase = useSharedAnimationPhase(animations && !NO_COLOR_MODE && text.length > 0);
+  const offset = text.length > 0 ? rawPhase % text.length : 0;
+  if (!animations || NO_COLOR_MODE) {
+    return /* @__PURE__ */ React.createElement(Text, { color: theme.sakura, bold: true }, text);
+  }
+  return /* @__PURE__ */ React.createElement(Text, null, text.split("").map((ch, idx) => /* @__PURE__ */ React.createElement(
+    Text,
+    {
+      key: idx,
+      color: gradientColor((idx + offset) % Math.max(2, text.length), Math.max(2, text.length), SAKURA_GRADIENT),
+      bold: true
+    },
+    ch
+  )));
+}
+function WaveText({
+  text,
+  animations = true
+}) {
+  const phase = useSharedAnimationPhase(animations && !NO_COLOR_MODE) % 60;
+  if (!animations || NO_COLOR_MODE) {
+    return /* @__PURE__ */ React.createElement(Text, { color: theme.cyan, bold: true }, text);
+  }
+  return /* @__PURE__ */ React.createElement(Text, null, text.split("").map((ch, idx) => /* @__PURE__ */ React.createElement(Text, { key: idx, color: GRADIENT[(idx + phase) % GRADIENT.length], bold: true }, ch)));
+}
+function GlowBox({
+  children,
+  baseColor = "#8B5CF6",
+  glowColor = "#F472B6",
+  active = true,
+  animations = true,
+  width,
+  height,
+  paddingX = 1,
+  paddingY = 0,
+  marginRight,
+  marginBottom,
+  justifyContent,
+  alignItems
+}) {
+  const phase = useSharedAnimationPhase(Boolean(active && animations && !NO_COLOR_MODE)) % 24;
+  const borderColor = NO_COLOR_MODE ? void 0 : !active ? theme.slate : !animations ? baseColor : blendHex(baseColor, glowColor, (Math.sin(phase / 24 * Math.PI * 2) + 1) / 2);
+  return /* @__PURE__ */ React.createElement(
+    Box,
+    {
+      width,
+      height,
+      flexDirection: "column",
+      borderStyle: "round",
+      borderColor,
+      paddingX,
+      paddingY,
+      marginRight,
+      marginBottom,
+      justifyContent,
+      alignItems
+    },
+    children
+  );
+}
+function NekoLoader({ text = "Loading...", animations = true }) {
+  const [tick, setTick] = useState2(0);
+  const frames = ["\u280B", "\u2819", "\u2839", "\u2838", "\u283C", "\u2834", "\u2826", "\u2827", "\u2807", "\u280F"];
+  useEffect2(() => {
+    if (!animations) return;
+    const t = setInterval(() => setTick((n) => (n + 1) % frames.length), 90);
+    return () => clearInterval(t);
+  }, [animations]);
+  return /* @__PURE__ */ React.createElement(Box, { flexDirection: "column", alignItems: "center" }, NEKO_ART.map((line, i) => /* @__PURE__ */ React.createElement(Text, { key: i, color: gradientColor(i + tick, 12), bold: true }, line)), /* @__PURE__ */ React.createElement(Text, { color: theme.sakura, bold: true }, animations ? frames[tick] : "\u25C6", " ", text));
+}
+function EqualizerBars({
+  paused = false,
+  animations = true,
+  bars = 14
+}) {
+  const [tick, setTick] = useState2(0);
+  const levels = ["\u2581", "\u2582", "\u2583", "\u2584", "\u2585", "\u2586", "\u2587", "\u2588"];
+  useEffect2(() => {
+    if (paused || !animations) return;
+    const t = setInterval(() => setTick((n) => (n + 1) % 32), 110);
+    return () => clearInterval(t);
+  }, [paused, animations]);
+  return /* @__PURE__ */ React.createElement(Text, null, Array.from({ length: bars }, (_, i) => {
+    const idx = paused || !animations ? 1 : Math.floor((Math.sin((tick + i * 2) * 0.55) + 1) * 3.5);
+    return /* @__PURE__ */ React.createElement(Text, { key: i, color: gradientColor(i, bars, SAKURA_GRADIENT), bold: true }, levels[Math.max(0, Math.min(levels.length - 1, idx))], " ");
+  }));
+}
+function ExitSplash({ animations, onDone }) {
+  const [step, setStep] = useState2(0);
+  const frames = ["(\u273F\u25E0\u203F\u25E0)\uFF89", "(\u273F\u25E0\u203F\u25E0)\uFF89\uFF9E", "(\uFF89\u25D5\u30EE\u25D5)\uFF89*:\uFF65\uFF9F\u2727"];
+  const onDoneRef = React.useRef(onDone);
+  onDoneRef.current = onDone;
+  useInput(() => {
+    onDoneRef.current();
+  });
+  useEffect2(() => {
+    if (!animations) {
+      const t = setTimeout(() => onDoneRef.current(), 120);
+      return () => clearTimeout(t);
+    }
+    const interval = setInterval(() => {
+      setStep((s) => {
+        if (s >= 4) {
+          clearInterval(interval);
+          setTimeout(() => onDoneRef.current(), 120);
+          return s;
+        }
+        return s + 1;
+      });
+    }, 110);
+    return () => clearInterval(interval);
+  }, [animations]);
+  return /* @__PURE__ */ React.createElement(Box, { flexDirection: "column", alignItems: "center", justifyContent: "center", paddingY: 2 }, /* @__PURE__ */ React.createElement(AnimatedHeroBanner, { animations, showParticles: false }), /* @__PURE__ */ React.createElement(Box, { marginTop: 2, borderStyle: "round", borderColor: theme.sakura, paddingX: 3, paddingY: 1, flexDirection: "column", alignItems: "center" }, /* @__PURE__ */ React.createElement(Text, { color: theme.sakura, bold: true }, frames[step % frames.length], "  Mata ne! See you next episode!"), /* @__PURE__ */ React.createElement(Text, { color: theme.cyan, dimColor: true }, NEKO_MOODS.happy, "  Thanks for watching with NY-CLI")));
+}
+
+// src/tui/components/Clickable.tsx
+import React2, { useRef as useRef2 } from "react";
+import { Box as Box2, Text as Text2 } from "ink";
+
+// src/tui/hooks/useTerminalMouse.ts
+import { EventEmitter as EventEmitter2 } from "node:events";
+import { PassThrough } from "node:stream";
+import { StringDecoder } from "node:string_decoder";
+import { useEffect as useEffect3, useRef } from "react";
+var mouseBus = new EventEmitter2();
+mouseBus.setMaxListeners(64);
+var SGR_MOUSE_RE = /\x1b\[<(\d+);(\d+);(\d+)([Mm])/g;
+var X10_MOUSE_RE = /\x1b\[M([\s\S]{3})/g;
+var TRAILING_SGR_PREFIX_RE = /\x1b(?:\[(?:<(?:[\d;]{0,20})?)?)?$/;
+var TRAILING_X10_PREFIX_RE = /\x1b\[M[\s\S]{0,2}$/;
+function decodeSgrEvent(code, col, row, terminator) {
+  const shift = Boolean(code & 4);
+  const meta = Boolean(code & 8);
+  const ctrl = Boolean(code & 16);
+  if (code & 64) {
+    const dir = code & 3;
+    const type = dir === 0 ? "scrollUp" : dir === 1 ? "scrollDown" : dir === 2 ? "scrollLeft" : "scrollRight";
+    return { type, button: "wheel", col, row, shift, meta, ctrl };
+  }
+  if (code & 32) {
+    return null;
+  }
+  const low = code & 3;
+  const button = low === 0 ? "left" : low === 1 ? "middle" : low === 2 ? "right" : "none";
+  if (button === "none") return null;
+  return {
+    type: terminator === "m" ? "release" : "press",
+    button,
+    col,
+    row,
+    shift,
+    meta,
+    ctrl
+  };
+}
+function extractMouseEvents(chunkText, pending = "") {
+  const combined = pending + chunkText;
+  const events = [];
+  let processable = combined;
+  let nextPending = "";
+  const sgrPrefixMatch = combined.match(TRAILING_SGR_PREFIX_RE);
+  const x10PrefixMatch = combined.match(TRAILING_X10_PREFIX_RE);
+  if (sgrPrefixMatch && sgrPrefixMatch[0].length <= 24) {
+    nextPending = sgrPrefixMatch[0];
+    processable = combined.slice(0, -nextPending.length);
+  } else if (x10PrefixMatch) {
+    nextPending = x10PrefixMatch[0];
+    processable = combined.slice(0, -nextPending.length);
+  }
+  let stripped = processable.replace(SGR_MOUSE_RE, (_full, codeStr, colStr, rowStr, term) => {
+    const ev = decodeSgrEvent(Number(codeStr), Number(colStr), Number(rowStr), term);
+    if (ev) events.push(ev);
+    return "";
+  });
+  stripped = stripped.replace(X10_MOUSE_RE, (_full, payload) => {
+    const cb = payload.charCodeAt(0) - 32;
+    const cx = payload.charCodeAt(1) - 32;
+    const cy = payload.charCodeAt(2) - 32;
+    if (cb >= 0 && cx >= 1 && cy >= 1) {
+      const low = cb & 3;
+      if (cb & 64) {
+        events.push({
+          type: low === 0 ? "scrollUp" : "scrollDown",
+          button: "wheel",
+          col: cx,
+          row: cy,
+          shift: Boolean(cb & 4),
+          meta: Boolean(cb & 8),
+          ctrl: Boolean(cb & 16)
+        });
+      } else if (low === 3) {
+        events.push({
+          type: "release",
+          button: "left",
+          col: cx,
+          row: cy,
+          shift: Boolean(cb & 4),
+          meta: Boolean(cb & 8),
+          ctrl: Boolean(cb & 16)
+        });
+      } else {
+        const button = low === 0 ? "left" : low === 1 ? "middle" : "right";
+        events.push({
+          type: "press",
+          button,
+          col: cx,
+          row: cy,
+          shift: Boolean(cb & 4),
+          meta: Boolean(cb & 8),
+          ctrl: Boolean(cb & 16)
+        });
+      }
+    }
+    return "";
+  });
+  return { keyboardText: stripped, events, nextPending };
+}
+function createMouseFilteredStdin(sourceStdin) {
+  const pass = new PassThrough();
+  const decoder = new StringDecoder("utf8");
+  let pending = "";
+  let flushTimer = null;
+  let cleaned = false;
+  pass.isTTY = Boolean(sourceStdin.isTTY);
+  pass.setRawMode = (mode) => {
+    try {
+      sourceStdin.setRawMode?.(mode);
+    } catch {
+    }
+    return pass;
+  };
+  pass.ref = () => {
+    sourceStdin.ref?.();
+    return pass;
+  };
+  pass.unref = () => {
+    sourceStdin.unref?.();
+    return pass;
+  };
+  const clearFlushTimer = () => {
+    if (flushTimer) {
+      clearTimeout(flushTimer);
+      flushTimer = null;
+    }
+  };
+  const schedulePendingFlush = () => {
+    clearFlushTimer();
+    if (!pending) return;
+    flushTimer = setTimeout(() => {
+      flushTimer = null;
+      if (!pending || cleaned) return;
+      const toFlush = pending;
+      pending = "";
+      pass.write(toFlush);
+    }, 12);
+    flushTimer.unref?.();
+  };
+  const onData = (chunk) => {
+    if (cleaned) return;
+    clearFlushTimer();
+    const text = typeof chunk === "string" ? chunk : decoder.write(chunk);
+    if (!text) return;
+    const { keyboardText, events, nextPending } = extractMouseEvents(text, pending);
+    pending = nextPending;
+    if (keyboardText) {
+      pass.write(keyboardText);
+    }
+    for (const ev of events) {
+      mouseBus.emit("mouse", ev);
+    }
+    if (pending) {
+      schedulePendingFlush();
+    }
+  };
+  const onEnd = () => {
+    clearFlushTimer();
+    const tail = decoder.end();
+    if (pending || tail) {
+      pass.write(pending + tail);
+      pending = "";
+    }
+    pass.end();
+  };
+  sourceStdin.on("data", onData);
+  sourceStdin.on("end", onEnd);
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    clearFlushTimer();
+    sourceStdin.off("data", onData);
+    sourceStdin.off("end", onEnd);
+  };
+  return {
+    stdin: pass,
+    cleanup
+  };
+}
+function getNodeBounds(node) {
+  if (!node?.yogaNode) return null;
+  let left = 0;
+  let top = 0;
+  let cur = node;
+  while (cur) {
+    if (cur.yogaNode) {
+      left += cur.yogaNode.getComputedLeft() || 0;
+      top += cur.yogaNode.getComputedTop() || 0;
+    }
+    cur = cur.parentNode;
+  }
+  const width = Math.max(0, Math.round(node.yogaNode.getComputedWidth() || 0));
+  const height = Math.max(0, Math.round(node.yogaNode.getComputedHeight() || 0));
+  if (width === 0 || height === 0) return null;
+  const col1 = Math.round(left) + 1;
+  const row1 = Math.round(top) + 1;
+  return {
+    left: col1,
+    top: row1,
+    right: col1 + width - 1,
+    bottom: row1 + height - 1,
+    width,
+    height
+  };
+}
+function isPointInBounds(bounds, col, row) {
+  if (!bounds) return false;
+  return col >= bounds.left && col <= bounds.right && row >= bounds.top && row <= bounds.bottom;
+}
+function useMouse(handler, options = {}) {
+  const isActive = options.isActive ?? true;
+  const handlerRef = useRef(handler);
+  handlerRef.current = handler;
+  useEffect3(() => {
+    if (!isActive) return;
+    const listener = (ev) => handlerRef.current(ev);
+    mouseBus.on("mouse", listener);
+    return () => {
+      mouseBus.off("mouse", listener);
+    };
+  }, [isActive]);
+}
+function useBoxClick(ref, onClick, options = {}) {
+  const isActive = options.isActive ?? true;
+  const onClickRef = useRef(onClick);
+  onClickRef.current = onClick;
+  useMouse(
+    (ev) => {
+      if (ev.type !== "press" || ev.button !== "left") return;
+      const bounds = getNodeBounds(ref.current);
+      if (isPointInBounds(bounds, ev.col, ev.row)) {
+        onClickRef.current(ev);
+      }
+    },
+    { isActive }
+  );
+}
+
+// src/tui/components/Clickable.tsx
+function ClickBox({ onClick, active = true, children, ...boxProps }) {
+  const ref = useRef2(null);
+  useBoxClick(ref, (ev) => onClick?.(ev), { isActive: Boolean(onClick) && active });
+  return /* @__PURE__ */ React2.createElement(Box2, { ref, ...boxProps }, children);
+}
+function PillButton({
+  label,
+  onClick,
+  color = theme.cyan,
+  active = true,
+  dimmed = false,
+  bordered = false
+}) {
+  const ref = useRef2(null);
+  useBoxClick(ref, () => onClick?.(), { isActive: Boolean(onClick) && active });
+  if (bordered) {
+    return /* @__PURE__ */ React2.createElement(Box2, { ref, borderStyle: "round", borderColor: color, paddingX: 1 }, /* @__PURE__ */ React2.createElement(Text2, { color, bold: !dimmed, dimColor: dimmed }, label));
+  }
+  return /* @__PURE__ */ React2.createElement(Box2, { ref }, /* @__PURE__ */ React2.createElement(Text2, { color, bold: !dimmed, dimColor: dimmed }, "[", label, "]"));
+}
+
+// src/tui/components/CockpitHeader.tsx
+function CockpitHeader({
+  sectionTitle,
+  layout,
+  loggedIn,
+  username,
+  activeDownloads,
+  version,
+  animations,
+  isHome,
+  onBack,
+  onSearch,
+  onOpenHelp
+}) {
+  if (layout.mode === "compact" && !isHome) {
+    return /* @__PURE__ */ React3.createElement(Box3, { width: layout.contentWidth, justifyContent: "space-between", marginBottom: 0 }, /* @__PURE__ */ React3.createElement(Box3, null, onBack ? /* @__PURE__ */ React3.createElement(PillButton, { label: "\u2190", color: theme.silver, onClick: onBack }) : null, /* @__PURE__ */ React3.createElement(Box3, { marginLeft: onBack ? 1 : 0 }, /* @__PURE__ */ React3.createElement(Text3, null, /* @__PURE__ */ React3.createElement(Text3, { color: theme.sakura, bold: true }, GLYPHS.brand, " NY-CLI"), /* @__PURE__ */ React3.createElement(Text3, { color: theme.slate }, " \u203A "), /* @__PURE__ */ React3.createElement(Text3, { color: theme.cyan, bold: true }, sectionTitle)))), /* @__PURE__ */ React3.createElement(Box3, null, onOpenHelp ? /* @__PURE__ */ React3.createElement(PillButton, { label: "?", color: theme.violet, onClick: onOpenHelp }) : null));
+  }
+  if (isHome && layout.showHeroBanner) {
+    return /* @__PURE__ */ React3.createElement(Box3, { width: layout.contentWidth, flexDirection: "column", alignItems: "center", flexShrink: 0 }, /* @__PURE__ */ React3.createElement(AnimatedHeroBanner, { animations, showParticles: layout.cols >= 72 }), layout.rows >= 27 ? /* @__PURE__ */ React3.createElement(React3.Fragment, null, /* @__PURE__ */ React3.createElement(Text3, { color: theme.cyan }, "\u27E8 ", NEKO_MOODS.idle, " \u30CD\u30B3\u30A2\u30CB\u30E1 \u2022 Anime Streaming Terminal \u27E9"), /* @__PURE__ */ React3.createElement(Box3, { justifyContent: "center" }, loggedIn ? /* @__PURE__ */ React3.createElement(Text3, null, /* @__PURE__ */ React3.createElement(Text3, { color: theme.sakura }, GLYPHS.bolt, " "), /* @__PURE__ */ React3.createElement(Text3, { color: theme.cyan }, "Okaeri, "), /* @__PURE__ */ React3.createElement(ShimmerText, { text: username, animations }), /* @__PURE__ */ React3.createElement(Text3, { color: theme.cyan }, "!"), /* @__PURE__ */ React3.createElement(Text3, { color: theme.slate }, " \xB7 v", version)) : /* @__PURE__ */ React3.createElement(Text3, null, /* @__PURE__ */ React3.createElement(Text3, { color: theme.sakura }, GLYPHS.bolt, " "), /* @__PURE__ */ React3.createElement(WaveText, { text: "Irasshaimase! Welcome to NyAnime!", animations }), /* @__PURE__ */ React3.createElement(Text3, { color: theme.slate }, " \xB7 v", version)))) : /* @__PURE__ */ React3.createElement(Text3, null, /* @__PURE__ */ React3.createElement(Text3, { color: theme.cyan }, NEKO_MOODS.idle, " \u30CD\u30B3\u30A2\u30CB\u30E1  "), /* @__PURE__ */ React3.createElement(
+      WaveText,
+      {
+        text: loggedIn ? `Okaeri, ${username}!` : "Welcome to NyAnime!",
+        animations
+      }
+    ), /* @__PURE__ */ React3.createElement(Text3, { color: theme.slate }, " \xB7 v", version)));
+  }
+  if (isHome) {
+    return /* @__PURE__ */ React3.createElement(Box3, { width: layout.contentWidth, flexDirection: "column", flexShrink: 0 }, /* @__PURE__ */ React3.createElement(Box3, { justifyContent: "space-between" }, /* @__PURE__ */ React3.createElement(Text3, null, /* @__PURE__ */ React3.createElement(Text3, { color: theme.sakura, bold: true }, GLYPHS.brand, " NY-CLI"), /* @__PURE__ */ React3.createElement(Text3, { color: theme.cyan }, " ", NEKO_MOODS.idle, " \u30CD\u30B3\u30A2\u30CB\u30E1"), /* @__PURE__ */ React3.createElement(Text3, { color: theme.slate }, " \xB7 v", version)), /* @__PURE__ */ React3.createElement(Box3, null, activeDownloads > 0 ? /* @__PURE__ */ React3.createElement(Box3, { marginRight: 1 }, /* @__PURE__ */ React3.createElement(Text3, { color: theme.amber, bold: true }, GLYPHS.download, activeDownloads)) : null, onOpenHelp ? /* @__PURE__ */ React3.createElement(PillButton, { label: "? Help", color: theme.violet, onClick: onOpenHelp }) : null)), layout.rows >= 22 ? /* @__PURE__ */ React3.createElement(Text3, null, /* @__PURE__ */ React3.createElement(Text3, { color: theme.sakura }, GLYPHS.bolt, " "), /* @__PURE__ */ React3.createElement(
+      WaveText,
+      {
+        text: loggedIn ? `Okaeri, ${username}! Ready to stream` : "Irasshaimase! Welcome to NyAnime!",
+        animations
+      }
+    )) : null);
+  }
+  return /* @__PURE__ */ React3.createElement(
+    Box3,
+    {
+      width: layout.contentWidth,
+      justifyContent: "space-between",
+      borderStyle: "round",
+      borderColor: theme.violet,
+      paddingX: 1,
+      marginBottom: 0
+    },
+    /* @__PURE__ */ React3.createElement(Box3, null, onBack ? /* @__PURE__ */ React3.createElement(Box3, { marginRight: 1 }, /* @__PURE__ */ React3.createElement(PillButton, { label: "\u2190 Back", color: theme.silver, onClick: onBack })) : null, /* @__PURE__ */ React3.createElement(Text3, null, /* @__PURE__ */ React3.createElement(Text3, { color: theme.sakura, bold: true }, GLYPHS.brand, " NY-CLI"), /* @__PURE__ */ React3.createElement(Text3, { color: theme.slate }, " \u203A "), /* @__PURE__ */ React3.createElement(Text3, { color: theme.cyan, bold: true }, sectionTitle))),
+    /* @__PURE__ */ React3.createElement(Box3, null, activeDownloads > 0 ? /* @__PURE__ */ React3.createElement(Box3, { marginRight: 1 }, /* @__PURE__ */ React3.createElement(Text3, { color: theme.amber, bold: true }, GLYPHS.download, " ", activeDownloads)) : null, onSearch ? /* @__PURE__ */ React3.createElement(Box3, { marginRight: 1 }, /* @__PURE__ */ React3.createElement(PillButton, { label: "Search", color: theme.sakura, onClick: onSearch })) : null, onOpenHelp ? /* @__PURE__ */ React3.createElement(Box3, { marginRight: 1 }, /* @__PURE__ */ React3.createElement(PillButton, { label: "?", color: theme.cyan, onClick: onOpenHelp })) : null, /* @__PURE__ */ React3.createElement(Text3, { color: loggedIn ? theme.mint : theme.violet }, loggedIn ? `${GLYPHS.dotOn} ${username}` : NEKO_MOODS.idle))
+  );
+}
+
+// src/tui/components/KeybindFooter.tsx
+import React4, { useEffect as useEffect4, useState as useState3 } from "react";
+import { Box as Box4, Text as Text4 } from "ink";
+var SPINNER_FRAMES = ["\u280B", "\u2819", "\u2839", "\u2838", "\u283C", "\u2834", "\u2826", "\u2827", "\u2807", "\u280F"];
+function MiniSpinner({ active }) {
+  const [frame, setFrame] = useState3(0);
+  useEffect4(() => {
+    if (!active) return;
+    const t = setInterval(() => setFrame((f) => (f + 1) % SPINNER_FRAMES.length), 80);
+    return () => clearInterval(t);
+  }, [active]);
+  if (!active) return null;
+  return /* @__PURE__ */ React4.createElement(Text4, { color: theme.sakura, bold: true }, SPINNER_FRAMES[frame], " ");
+}
+function KeybindFooter({ status, hints, layout, animations, onQuit, onHelp }) {
+  const statusColor = status.type === "error" ? theme.crimson : status.type === "warning" ? theme.amber : status.type === "success" ? theme.mint : theme.cyan;
+  const mood = status.loading ? NEKO_MOODS.loading : status.type === "error" ? NEKO_MOODS.error : status.type === "success" ? NEKO_MOODS.happy : NEKO_MOODS.idle;
+  return /* @__PURE__ */ React4.createElement(Box4, { width: layout.contentWidth, flexDirection: "column", paddingX: 1 }, /* @__PURE__ */ React4.createElement(Box4, { justifyContent: "space-between" }, /* @__PURE__ */ React4.createElement(Text4, null, status.loading && animations ? /* @__PURE__ */ React4.createElement(MiniSpinner, { active: true }) : /* @__PURE__ */ React4.createElement(Text4, { color: statusColor, bold: true }, GLYPHS.brand, " "), /* @__PURE__ */ React4.createElement(Text4, { color: status.type === "error" ? theme.crimson : theme.sakura, bold: true }, mood, " "), /* @__PURE__ */ React4.createElement(Text4, { color: status.type === "error" ? theme.crimson : theme.ink }, truncate(status.message, Math.max(16, Math.floor(layout.contentWidth * 0.52))))), /* @__PURE__ */ React4.createElement(Box4, null, onHelp ? /* @__PURE__ */ React4.createElement(Box4, { marginRight: 1 }, /* @__PURE__ */ React4.createElement(PillButton, { label: "? Help", color: theme.violet, onClick: onHelp })) : null, onQuit ? /* @__PURE__ */ React4.createElement(PillButton, { label: "\u2715 Quit", color: theme.slate, onClick: onQuit }) : null)), /* @__PURE__ */ React4.createElement(Text4, { color: theme.silver, dimColor: true }, truncate(hints, layout.contentWidth - 2)));
+}
+
+// src/tui/components/CommandPalette.tsx
+import React5, { useState as useState4 } from "react";
+import { Box as Box5, Text as Text5, useInput as useInput2 } from "ink";
+var PALETTE_COMMANDS = [
+  { id: "home", label: "Go to Home Hub", hint: "Dashboard & Spotlight" },
+  { id: "search", label: "Search Anime", hint: "Find anime by title" },
+  { id: "trending", label: "Browse: Trending Now", hint: "Hot right now" },
+  { id: "popular", label: "Browse: Popular This Season", hint: "Seasonal hits" },
+  { id: "airing", label: "Browse: Currently Airing", hint: "Weekly releases" },
+  { id: "top-rated", label: "Browse: Top Rated", hint: "All-time classics" },
+  { id: "genre", label: "Browse: By Genre", hint: "Filter by tag" },
+  { id: "season", label: "Browse: By Season & Year", hint: "Seasonal archive" },
+  { id: "continue", label: "Continue Watching", hint: "Resume watch history" },
+  { id: "mylist", label: "Open My List", hint: "Bookmarked anime" },
+  { id: "downloads", label: "Downloads Queue", hint: "Active & finished jobs" },
+  { id: "random", label: "Random Anime", hint: "Play a random show" },
+  { id: "profile", label: "Profile & Cloud Sync", hint: "Account & sync history" },
+  { id: "settings", label: "Settings", hint: "Player, AniSkip, Anime4K, Providers" },
+  { id: "help", label: "Keybindings & Help", hint: "Shortcuts & CLI guide" },
+  { id: "quit", label: "Quit NY-CLI", hint: "Exit cleanly" }
+];
+function CommandPalette({ width, onExecute, onClose }) {
+  const [query, setQuery] = useState4("");
+  const [selected, setSelected] = useState4(0);
+  const matches = PALETTE_COMMANDS.filter((c) => {
+    if (!query) return true;
+    const q = query.toLowerCase();
+    return c.label.toLowerCase().includes(q) || c.id.includes(q) || c.hint.toLowerCase().includes(q);
+  });
+  useInput2((input, key) => {
+    if (key.escape) {
+      onClose();
+      return;
+    }
+    if (key.return) {
+      const target = matches[selected];
+      if (target) onExecute(target.id);
+      return;
+    }
+    if (key.upArrow) {
+      setSelected((i) => Math.max(0, i - 1));
+      return;
+    }
+    if (key.downArrow) {
+      setSelected((i) => Math.min(Math.max(0, matches.length - 1), i + 1));
+      return;
+    }
+    if (key.backspace || key.delete) {
+      setQuery((q) => q.slice(0, -1));
+      setSelected(0);
+      return;
+    }
+    if (input && input.length === 1 && !key.ctrl && !key.meta) {
+      setQuery((q) => q + input);
+      setSelected(0);
+    }
+  });
+  const boxWidth = Math.min(68, Math.max(38, width));
+  const visible = matches.slice(0, 8);
+  return /* @__PURE__ */ React5.createElement(
+    Box5,
+    {
+      width: boxWidth,
+      flexDirection: "column",
+      borderStyle: "double",
+      borderColor: theme.sakura,
+      paddingX: 1
+    },
+    /* @__PURE__ */ React5.createElement(Box5, { justifyContent: "space-between" }, /* @__PURE__ */ React5.createElement(Text5, { color: theme.sakura, bold: true }, GLYPHS.brand, " Command Palette"), /* @__PURE__ */ React5.createElement(Text5, { color: theme.slate }, "Esc to close")),
+    /* @__PURE__ */ React5.createElement(Box5, { marginTop: 0 }, /* @__PURE__ */ React5.createElement(Text5, { color: theme.cyan, bold: true }, ": "), /* @__PURE__ */ React5.createElement(Text5, { color: theme.ink }, query), /* @__PURE__ */ React5.createElement(Text5, { color: theme.sakura }, "_")),
+    /* @__PURE__ */ React5.createElement(Box5, { flexDirection: "column", marginTop: 1 }, visible.length === 0 ? /* @__PURE__ */ React5.createElement(Text5, { color: theme.slate }, "No matching commands") : visible.map((cmd, idx) => {
+      const active = idx === selected;
+      return /* @__PURE__ */ React5.createElement(Box5, { key: cmd.id, justifyContent: "space-between" }, /* @__PURE__ */ React5.createElement(Text5, { color: active ? theme.ink : theme.silver, bold: active }, /* @__PURE__ */ React5.createElement(Text5, { color: active ? theme.sakura : theme.slate }, active ? `${GLYPHS.cursor} ` : "  "), cmd.label), /* @__PURE__ */ React5.createElement(Text5, { color: theme.slate }, cmd.hint));
+    }))
+  );
+}
+
+// src/tui/components/HelpOverlay.tsx
+import React6 from "react";
+import { Box as Box6, Text as Text6, useInput as useInput3 } from "ink";
+function HelpOverlay({ width, onClose }) {
+  useInput3((input, key) => {
+    if (key.escape || input === "?" || input === "b" || key.return) {
+      onClose();
+    }
+  });
+  return /* @__PURE__ */ React6.createElement(
+    Box6,
+    {
+      width: Math.min(76, Math.max(40, width)),
+      flexDirection: "column",
+      borderStyle: "double",
+      borderColor: theme.cyan,
+      paddingX: 2,
+      paddingY: 1
+    },
+    /* @__PURE__ */ React6.createElement(Box6, { justifyContent: "space-between" }, /* @__PURE__ */ React6.createElement(Text6, { color: theme.cyan, bold: true }, GLYPHS.brand, " NY-CLI Controls & Shortcuts"), /* @__PURE__ */ React6.createElement(PillButton, { label: "\u2715 Close", color: theme.sakura, onClick: onClose })),
+    /* @__PURE__ */ React6.createElement(Text6, null, " "),
+    /* @__PURE__ */ React6.createElement(Text6, { color: theme.sakura, bold: true }, "NAVIGATION & MOUSE"),
+    /* @__PURE__ */ React6.createElement(Text6, { color: theme.silver }, "  Click / Tap     Select items, buttons, toggle SUB/DUB, open [\u2190 Back]"),
+    /* @__PURE__ */ React6.createElement(Text6, { color: theme.silver }, "  Scroll Wheel    Move highlight up/down in any list or Settings"),
+    /* @__PURE__ */ React6.createElement(Text6, { color: theme.silver }, "  Esc  or  b      Go back to previous screen"),
+    /* @__PURE__ */ React6.createElement(Text6, { color: theme.silver }, "  /               Open Search or filter list"),
+    /* @__PURE__ */ React6.createElement(Text6, { color: theme.silver }, "  q               Quit NY-CLI"),
+    /* @__PURE__ */ React6.createElement(Text6, null, " "),
+    /* @__PURE__ */ React6.createElement(Text6, { color: theme.sakura, bold: true }, "ANIME & EPISODES"),
+    /* @__PURE__ */ React6.createElement(Text6, { color: theme.silver }, "  j/k  or  \u2191/\u2193    Move cursor (g/G top/bottom, PgUp/PgDn page)"),
+    /* @__PURE__ */ React6.createElement(Text6, { color: theme.silver }, "  Tab             Switch focus between Synopsis and Episodes"),
+    /* @__PURE__ */ React6.createElement(Text6, { color: theme.silver }, "  a               Toggle SUB / DUB inline"),
+    /* @__PURE__ */ React6.createElement(Text6, { color: theme.silver }, "  m               Add / Remove from My List"),
+    /* @__PURE__ */ React6.createElement(Text6, { color: theme.silver }, "  d  /  A         Download episode / Download all episodes"),
+    /* @__PURE__ */ React6.createElement(Text6, { color: theme.silver }, "  n  /  p  /  s   Next page / Prev page / Cycle sort (Browse)"),
+    /* @__PURE__ */ React6.createElement(Text6, null, " "),
+    /* @__PURE__ */ React6.createElement(Text6, { color: theme.sakura, bold: true }, "CLI QUICK COMMANDS"),
+    /* @__PURE__ */ React6.createElement(Text6, { color: theme.silver }, '  ny-cli search "frieren" --json     ny-cli watch "frieren" -e 1'),
+    /* @__PURE__ */ React6.createElement(Text6, { color: theme.silver }, "  ny-cli browse trending --json      ny-cli doctor --json")
+  );
+}
+
+// src/tui/components/SelectableList.tsx
+import React7, { useEffect as useEffect5, useRef as useRef3, useState as useState5 } from "react";
+import { Box as Box7, Text as Text7, useInput as useInput4 } from "ink";
+var CURSOR_FRAMES = [GLYPHS.cursor, "\u2726", GLYPHS.cursor, "\u2727"];
+function SelectableList({
+  items,
+  onSelect,
+  onHighlight,
+  onBack,
+  onAction,
+  title,
+  subtitle,
+  accentColor = theme.cyan,
+  width = 60,
+  height,
+  maxRows = 12,
+  focused = true,
+  showNumbers = true,
+  enableFilter = true,
+  filterPlaceholder = "Press / to filter\u2026",
+  emptyText = "No items found.",
+  footerLine,
+  animations = true,
+  onFilterFocusChange
+}) {
+  const [selectedIndex, setSelectedIndex] = useState5(0);
+  const [filterQuery, setFilterQuery] = useState5("");
+  const [isFiltering, setIsFiltering] = useState5(false);
+  const pulseTick = useSharedAnimationPhase(animations && focused) % CURSOR_FRAMES.length;
+  const rowRefs = useRef3([]);
+  const containerRef = useRef3(null);
+  useEffect5(() => {
+    onFilterFocusChange?.(isFiltering && focused);
+  }, [isFiltering, focused, onFilterFocusChange]);
+  useEffect5(() => {
+    return () => {
+      onFilterFocusChange?.(false);
+    };
+  }, [onFilterFocusChange]);
+  const filteredItems = enableFilter && filterQuery ? items.filter((item) => {
+    const q = filterQuery.toLowerCase();
+    const num = item.number !== void 0 ? String(item.number) : "";
+    return num.startsWith(q) || item.label.toLowerCase().includes(q) || (item.badge || "").toLowerCase().includes(q);
+  }) : items;
+  useEffect5(() => {
+    setSelectedIndex((prev) => {
+      if (filteredItems.length === 0) return 0;
+      return Math.min(prev, filteredItems.length - 1);
+    });
+  }, [filteredItems.length]);
+  useEffect5(() => {
+    onHighlight?.(filteredItems[selectedIndex], selectedIndex);
+  }, [selectedIndex, filteredItems]);
+  const visibleCount = Math.min(maxRows, filteredItems.length);
+  const startIdx = Math.max(
+    0,
+    Math.min(selectedIndex - Math.floor(visibleCount / 2), Math.max(0, filteredItems.length - visibleCount))
+  );
+  const visible = filteredItems.slice(startIdx, startIdx + visibleCount);
+  useMouse(
+    (ev) => {
+      if (!focused) return;
+      if (ev.type === "scrollUp") {
+        setSelectedIndex((i) => Math.max(0, i - 1));
+        return;
+      }
+      if (ev.type === "scrollDown") {
+        setSelectedIndex((i) => Math.min(Math.max(0, filteredItems.length - 1), i + 1));
+        return;
+      }
+      if (ev.type === "press" && ev.button === "left") {
+        for (let i = 0; i < visible.length; i++) {
+          const bounds = getNodeBounds(rowRefs.current[i]);
+          if (isPointInBounds(bounds, ev.col, ev.row)) {
+            const actualIdx = startIdx + i;
+            const target = filteredItems[actualIdx];
+            if (target) {
+              setSelectedIndex(actualIdx);
+              onSelect(target, actualIdx);
+            }
+            return;
+          }
+        }
+      }
+    },
+    { isActive: focused }
+  );
+  useInput4(
+    (input, key) => {
+      if (!focused) return;
+      if (isFiltering) {
+        if (key.escape) {
+          setIsFiltering(false);
+          setFilterQuery("");
+        } else if (key.return) {
+          setIsFiltering(false);
+        } else if (key.backspace || key.delete) {
+          setFilterQuery((q) => q.slice(0, -1));
+        } else if (input && input.length === 1 && !key.ctrl && !key.meta) {
+          setFilterQuery((q) => q + input);
+          setSelectedIndex(0);
+        }
+        return;
+      }
+      if (enableFilter && input === "/") {
+        setIsFiltering(true);
+        return;
+      }
+      if (key.upArrow || input === "k") {
+        setSelectedIndex((i) => Math.max(0, i - 1));
+      } else if (key.downArrow || input === "j") {
+        setSelectedIndex((i) => Math.min(Math.max(0, filteredItems.length - 1), i + 1));
+      } else if (key.pageUp) {
+        setSelectedIndex((i) => Math.max(0, i - Math.max(1, maxRows - 1)));
+      } else if (key.pageDown) {
+        setSelectedIndex((i) => Math.min(Math.max(0, filteredItems.length - 1), i + Math.max(1, maxRows - 1)));
+      } else if (input === "g") {
+        setSelectedIndex(0);
+      } else if (input === "G") {
+        setSelectedIndex(Math.max(0, filteredItems.length - 1));
+      } else if (key.return) {
+        const current = filteredItems[selectedIndex];
+        if (current) onSelect(current, selectedIndex);
+      } else if (key.escape || input === "b" || key.leftArrow) {
+        if (filterQuery) setFilterQuery("");
+        else onBack?.();
+      } else if (onAction && ["d", "a", "A", "m", "n", "p", "s", "r", "t", "w", " "].includes(input)) {
+        const current = filteredItems[selectedIndex];
+        if (current) onAction(input, current);
+      } else if (showNumbers && /^[1-9]$/.test(input)) {
+        const idx = startIdx + parseInt(input, 10) - 1;
+        if (idx < filteredItems.length) {
+          setSelectedIndex(idx);
+          onSelect(filteredItems[idx], idx);
+        }
+      }
+    },
+    { isActive: focused }
+  );
+  const innerWidth = Math.max(20, width - 4);
+  const activeCursor = animations && focused ? CURSOR_FRAMES[pulseTick] : GLYPHS.cursor;
+  return /* @__PURE__ */ React7.createElement(Box7, { ref: containerRef, width }, /* @__PURE__ */ React7.createElement(
+    GlowBox,
+    {
+      width,
+      height,
+      baseColor: accentColor || "#06B6D4",
+      glowColor: "#F472B6",
+      active: focused,
+      animations,
+      paddingX: 1,
+      justifyContent: footerLine ? "space-between" : void 0
+    },
+    /* @__PURE__ */ React7.createElement(Box7, { flexDirection: "column" }, title ? /* @__PURE__ */ React7.createElement(Box7, { justifyContent: "space-between" }, /* @__PURE__ */ React7.createElement(Text7, { color: accentColor, bold: true }, title), /* @__PURE__ */ React7.createElement(Box7, null, filteredItems.length > 0 ? /* @__PURE__ */ React7.createElement(Text7, { color: theme.slate }, selectedIndex + 1, "/", filteredItems.length) : null, onBack ? /* @__PURE__ */ React7.createElement(Box7, { marginLeft: 1 }, /* @__PURE__ */ React7.createElement(PillButton, { label: "\u2190 Back", color: theme.silver, onClick: onBack, active: focused })) : null)) : null, subtitle ? /* @__PURE__ */ React7.createElement(Text7, { color: theme.silver, dimColor: true }, truncate(subtitle, innerWidth)) : null, enableFilter && (isFiltering || filterQuery) ? /* @__PURE__ */ React7.createElement(Box7, null, /* @__PURE__ */ React7.createElement(Text7, { color: theme.sakura }, "/ "), /* @__PURE__ */ React7.createElement(Text7, { color: theme.ink }, filterQuery || ""), isFiltering ? /* @__PURE__ */ React7.createElement(Text7, { color: theme.cyan }, "\u258A") : null, filterQuery ? /* @__PURE__ */ React7.createElement(Text7, { color: theme.slate }, " (", filteredItems.length, ")") : null) : enableFilter && items.length > 8 ? /* @__PURE__ */ React7.createElement(Text7, { color: theme.slate, dimColor: true }, filterPlaceholder) : null, /* @__PURE__ */ React7.createElement(Box7, { flexDirection: "column", marginTop: 0 }, visible.length === 0 ? /* @__PURE__ */ React7.createElement(Text7, { color: theme.slate }, emptyText) : visible.map((item, idx) => {
+      const actualIdx = startIdx + idx;
+      const isSelected = actualIdx === selectedIndex;
+      const numPrefix = showNumbers ? `${String(idx + 1).padStart(2, "0")} ` : "";
+      const iconPrefix = item.icon ? `${item.icon} ` : "";
+      const rightStr = item.rightMeta || (item.badge ? ` ${item.badge}` : "");
+      const labelBudget = Math.max(10, innerWidth - numPrefix.length - iconPrefix.length - rightStr.length - 3);
+      const labelText = truncate(item.label, labelBudget);
+      return /* @__PURE__ */ React7.createElement(
+        Box7,
+        {
+          key: item.id || item.value || actualIdx,
+          ref: (el) => {
+            rowRefs.current[idx] = el;
+          },
+          justifyContent: "space-between"
+        },
+        /* @__PURE__ */ React7.createElement(Text7, null, /* @__PURE__ */ React7.createElement(Text7, { color: isSelected ? theme.sakura : theme.slate, bold: isSelected }, isSelected ? `${activeCursor} ` : "  "), showNumbers ? /* @__PURE__ */ React7.createElement(Text7, { color: isSelected ? theme.cyan : theme.slate }, numPrefix) : null, item.icon ? /* @__PURE__ */ React7.createElement(Text7, { color: isSelected ? theme.yellow : theme.violet }, iconPrefix) : null, /* @__PURE__ */ React7.createElement(Text7, { color: isSelected ? theme.ink : theme.silver, bold: isSelected }, labelText)),
+        item.rightMeta ? /* @__PURE__ */ React7.createElement(Text7, { color: theme.mint, bold: isSelected }, item.rightMeta) : item.badge ? /* @__PURE__ */ React7.createElement(Text7, { color: isSelected ? theme.yellow : theme.slate }, item.badge) : null
+      );
+    }))),
+    footerLine ? /* @__PURE__ */ React7.createElement(Text7, { color: theme.slate, dimColor: true }, truncate(footerLine, innerWidth)) : null
+  ));
+}
+
+// src/tui/screens/HomeHubScreen.tsx
+import React10, { useEffect as useEffect7, useState as useState7 } from "react";
+import { Box as Box10, Text as Text10, useInput as useInput5 } from "ink";
+
+// src/tui/components/InspectorPane.tsx
+import React9 from "react";
+import { Box as Box9, Text as Text9 } from "ink";
+
+// src/tui/components/AnimeArtwork.tsx
+import fs8 from "node:fs";
+import { createRequire } from "node:module";
+import React8, { useContext, useEffect as useEffect6, useState as useState6 } from "react";
+import { Box as Box8, Text as Text8 } from "ink";
+import Picture, { TerminalInfoContext } from "ink-picture";
+var IMAGE_HEADERS = {
+  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36",
+  Accept: "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8,*/*;q=0.5",
+  Referer: "https://anilist.co/"
+};
+var sharpLoader = null;
+function getSharp() {
+  if (sharpLoader !== null) return sharpLoader || null;
+  try {
+    const req = createRequire(import.meta.url);
+    try {
+      sharpLoader = req("sharp");
+    } catch {
+      const picEntry = req.resolve("ink-picture");
+      sharpLoader = createRequire(picEntry)("sharp");
+    }
+  } catch {
+    sharpLoader = false;
+  }
+  return sharpLoader || null;
+}
+function isValidImageBuffer(buf) {
+  if (!buf || buf.length < 16) return false;
+  if (buf[0] === 255 && buf[1] === 216 && buf[2] === 255) return true;
+  if (buf[0] === 137 && buf[1] === 80 && buf[2] === 78 && buf[3] === 71) return true;
+  if (buf[0] === 71 && buf[1] === 73 && buf[2] === 70 && buf[3] === 56) return true;
+  if (buf[0] === 82 && buf[1] === 73 && buf[2] === 70 && buf[3] === 70 && buf[8] === 87 && buf[9] === 69 && buf[10] === 66 && buf[11] === 80) {
+    return true;
+  }
+  return false;
+}
+async function fetchImageBuffer(url) {
+  const candidates = [url, `${API_BASE}/api/image?url=${encodeURIComponent(url)}`];
+  for (const target of candidates) {
+    try {
+      const res = await fetch(target, {
+        headers: target === url ? IMAGE_HEADERS : void 0,
+        signal: AbortSignal.timeout(7e3)
+      });
+      if (!res.ok) continue;
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (isValidImageBuffer(buf)) return buf;
+    } catch {
+    }
+  }
+  return null;
+}
+var ASCII_RAMP = " .:-=+*#%@";
+async function renderPosterLines(filePath, maxCols, maxRows) {
+  const sharp = getSharp();
+  if (!sharp) return null;
+  try {
+    const img = sharp(filePath, { failOn: "none" });
+    const targetW = Math.max(8, maxCols);
+    const targetH = Math.max(6, maxRows * 2);
+    const { data, info } = await img.resize(targetW, targetH, {
+      fit: "cover",
+      position: "attention",
+      kernel: "lanczos3"
+    }).sharpen({ sigma: 0.9, m1: 1, m2: 1.8 }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const lines = [];
+    for (let y = 0; y < info.height - 1; y += 2) {
+      let line = "";
+      for (let x = 0; x < info.width; x++) {
+        const topIdx = (y * info.width + x) * 4;
+        const botIdx = ((y + 1) * info.width + x) * 4;
+        const tr = data[topIdx];
+        const tg = data[topIdx + 1];
+        const tb = data[topIdx + 2];
+        const ta = data[topIdx + 3];
+        const br = data[botIdx];
+        const bg = data[botIdx + 1];
+        const bb = data[botIdx + 2];
+        const ba = data[botIdx + 3];
+        if (NO_COLOR_MODE) {
+          const lum = (tr * 0.299 + tg * 0.587 + tb * 0.114 + br * 0.299 + bg * 0.587 + bb * 0.114) / 2;
+          const idx = Math.min(ASCII_RAMP.length - 1, Math.floor(lum / 255 * ASCII_RAMP.length));
+          line += ta < 40 && ba < 40 ? " " : ASCII_RAMP[idx];
+          continue;
+        }
+        if (ta < 40 && ba < 40) {
+          line += " ";
+        } else if (ta < 40) {
+          line += `\x1B[38;2;${br};${bg};${bb}m\u2584\x1B[0m`;
+        } else if (ba < 40) {
+          line += `\x1B[38;2;${tr};${tg};${tb}m\u2580\x1B[0m`;
+        } else {
+          line += `\x1B[48;2;${tr};${tg};${tb}m\x1B[38;2;${br};${bg};${bb}m\u2584\x1B[0m`;
+        }
+      }
+      lines.push(line);
+    }
+    return lines;
+  } catch {
+    return null;
+  }
+}
+var ArtworkErrorBoundary = class extends React8.Component {
+  state = { hasError: false };
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  componentDidUpdate(prevProps) {
+    if (prevProps.children !== this.props.children && this.state.hasError) {
+      this.setState({ hasError: false });
+    }
+  }
+  render() {
+    return this.state.hasError ? this.props.fallback : this.props.children;
+  }
+};
+function getHardwareProtocol(caps) {
+  if (NO_COLOR_MODE || !caps) return null;
+  if (process.env.KONSOLE_VERSION && caps.supportsKittyGraphics) return "kitty";
+  if (caps.supportsKittyGraphics) return "kitty";
+  if (caps.supportsITerm2Graphics) return "iterm2";
+  if (caps.supportsSixelGraphics) return "sixel";
+  return null;
+}
+function AnimeArtwork({ title, imageUrl, width = 24, height = 11 }) {
+  const [imgPath, setImgPath] = useState6(null);
+  const [posterLines, setPosterLines] = useState6(null);
+  const [loading, setLoading] = useState6(false);
+  const [failed, setFailed] = useState6(false);
+  const [, setRedrawTick] = useState6(0);
+  const terminalInfo = useContext(TerminalInfoContext);
+  const hwProtocol = getHardwareProtocol(terminalInfo?.capabilities);
+  const innerW = Math.max(4, width - 2);
+  const innerH = Math.max(3, height - 2);
+  useEffect6(() => {
+    if (!hwProtocol || !imgPath) return;
+    const unreg = registerPixelPoster(true);
+    const onRedraw = () => setRedrawTick((n) => (n + 1) % 1e4);
+    artworkRedrawBus.on("redraw", onRedraw);
+    return () => {
+      unreg();
+      artworkRedrawBus.off("redraw", onRedraw);
+    };
+  }, [hwProtocol, imgPath]);
+  useEffect6(() => {
+    let active = true;
+    async function loadFromUrl(url) {
+      const cached = getArtworkCachePath(url);
+      let buf = null;
+      if (fs8.existsSync(cached)) {
+        try {
+          const existing = fs8.readFileSync(cached);
+          if (isValidImageBuffer(existing)) buf = existing;
+          else fs8.unlinkSync(cached);
+        } catch {
+        }
+      }
+      if (!buf) {
+        buf = await fetchImageBuffer(url);
+        if (!buf) return false;
+        try {
+          fs8.writeFileSync(cached, buf);
+        } catch {
+        }
+      }
+      if (active) {
+        setImgPath(cached);
+        setFailed(false);
+        setLoading(false);
+      }
+      return true;
+    }
+    async function run() {
+      setLoading(true);
+      setFailed(false);
+      setImgPath(null);
+      setPosterLines(null);
+      if (imageUrl) {
+        const ok = await loadFromUrl(imageUrl);
+        if (ok || !active) return;
+      }
+      if (!title) {
+        if (active) {
+          setLoading(false);
+          setFailed(true);
+        }
+        return;
+      }
+      const resolved = await getAnimeImageUrl(title).catch(() => null);
+      if (!active) return;
+      if (resolved) {
+        const ok = await loadFromUrl(resolved);
+        if (ok || !active) return;
+      }
+      if (active) {
+        setLoading(false);
+        setFailed(true);
+      }
+    }
+    const timer = setTimeout(() => {
+      void run();
+    }, imageUrl ? 0 : 120);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [title, imageUrl]);
+  useEffect6(() => {
+    if (!imgPath || hwProtocol) {
+      setPosterLines(null);
+      return;
+    }
+    let active = true;
+    renderPosterLines(imgPath, innerW, innerH).then((lines) => {
+      if (active) setPosterLines(lines);
+    });
+    return () => {
+      active = false;
+    };
+  }, [imgPath, hwProtocol, innerW, innerH]);
+  if (!title && !imageUrl && !imgPath) {
+    return /* @__PURE__ */ React8.createElement(Box8, { width, height, flexShrink: 0, borderStyle: "round", borderColor: theme.slate, justifyContent: "center", alignItems: "center" }, /* @__PURE__ */ React8.createElement(Text8, { color: theme.slate }, GLYPHS.hollow, " No Art"));
+  }
+  if (loading && !imgPath) {
+    return /* @__PURE__ */ React8.createElement(Box8, { width, height, flexShrink: 0, borderStyle: "round", borderColor: theme.violet, justifyContent: "center", alignItems: "center" }, /* @__PURE__ */ React8.createElement(Text8, { color: theme.silver }, "Loading art\u2026"));
+  }
+  if (failed || !imgPath) {
+    return /* @__PURE__ */ React8.createElement(Box8, { width, height, flexShrink: 0, borderStyle: "round", borderColor: theme.slate, justifyContent: "center", alignItems: "center" }, /* @__PURE__ */ React8.createElement(Text8, { color: theme.slate }, "No Preview"));
+  }
+  if (hwProtocol) {
+    return /* @__PURE__ */ React8.createElement(Box8, { width, height, flexShrink: 0, borderStyle: "round", borderColor: theme.violet }, /* @__PURE__ */ React8.createElement(Box8, { width: innerW, height: innerH, overflow: "hidden" }, /* @__PURE__ */ React8.createElement(
+      ArtworkErrorBoundary,
+      {
+        fallback: /* @__PURE__ */ React8.createElement(Box8, { width: innerW, height: innerH, flexDirection: "column", alignItems: "center", justifyContent: "center" }, (posterLines || []).map((line, idx) => /* @__PURE__ */ React8.createElement(Text8, { key: idx }, line)))
+      },
+      /* @__PURE__ */ React8.createElement(
+        Picture,
+        {
+          key: `${imgPath}:${hwProtocol}:${innerW}x${innerH}`,
+          protocol: hwProtocol,
+          src: imgPath,
+          height: innerH,
+          alt: " "
+        }
+      )
+    )));
+  }
+  if (posterLines && posterLines.length > 0) {
+    return /* @__PURE__ */ React8.createElement(Box8, { width, height, flexShrink: 0, borderStyle: "round", borderColor: theme.violet, flexDirection: "column", alignItems: "center", justifyContent: "center" }, posterLines.map((line, idx) => /* @__PURE__ */ React8.createElement(Text8, { key: idx }, line)));
+  }
+  return /* @__PURE__ */ React8.createElement(Box8, { width, height, flexShrink: 0, borderStyle: "round", borderColor: theme.violet, justifyContent: "center", alignItems: "center" }, /* @__PURE__ */ React8.createElement(Text8, { color: theme.silver }, "Loading art\u2026"));
+}
+
+// src/tui/components/InspectorPane.tsx
+function InspectorPane({
+  item,
+  layout,
+  inMyList,
+  historyBadge,
+  maxHeight,
+  animations = true,
+  spotlightControls,
+  onWatchItem,
+  onToggleSave
+}) {
+  const width = layout.rightPaneWidth;
+  const innerWidth = Math.max(20, width - 4);
+  if (!item || !item.id) {
+    return /* @__PURE__ */ React9.createElement(
+      GlowBox,
+      {
+        width,
+        baseColor: "#8B5CF6",
+        glowColor: "#F472B6",
+        animations,
+        paddingX: 1,
+        paddingY: 1,
+        alignItems: "center"
+      },
+      /* @__PURE__ */ React9.createElement(
+        NekoLoader,
+        {
+          text: spotlightControls?.loading ? "Summoning spotlight feed\u2026" : "Nyaa~ Pick or search an anime!",
+          animations
+        }
+      ),
+      /* @__PURE__ */ React9.createElement(Box9, { marginTop: 1 }, /* @__PURE__ */ React9.createElement(Text9, { color: theme.slate, dimColor: true }, NEKO_MOODS.happy, " Ready when you are")),
+      spotlightControls?.onOpenSearch ? /* @__PURE__ */ React9.createElement(Box9, { marginTop: 1 }, /* @__PURE__ */ React9.createElement(PillButton, { label: "Search Anime", color: theme.sakura, onClick: spotlightControls.onOpenSearch })) : null
+    );
+  }
+  const meta = item.meta;
+  const score = renderScore(meta?.averageScore);
+  const subCount = typeof meta?.episodes === "object" ? Array.isArray(meta.episodes.sub) ? meta.episodes.sub.length : meta.episodes.sub : void 0;
+  const dubCount = typeof meta?.episodes === "object" ? Array.isArray(meta.episodes.dub) ? meta.episodes.dub.length : meta.episodes.dub : void 0;
+  const facts = [
+    meta?.format,
+    meta?.year ? String(meta.year) : void 0,
+    meta?.status,
+    subCount !== void 0 ? `SUB ${subCount}` : void 0,
+    dubCount ? `DUB ${dubCount}` : void 0
+  ].filter(Boolean);
+  const budget = maxHeight ?? layout.paneHeight;
+  const showArt = layout.rows >= 20 && budget >= 12;
+  const showFullDetails = budget >= 16;
+  const fixedRowsUsed = 2 + // card border
+  1 + // header
+  1 + // title
+  1 + // facts or score
+  (showFullDetails ? (meta?.averageScore !== void 0 ? 1 : 0) + (meta?.genres?.length ? 1 : 0) + (historyBadge ? 1 : 0) : 0) + 1;
+  const artHeight = showArt ? Math.min(layout.artworkHeight, Math.max(5, budget - fixedRowsUsed)) : 0;
+  const synopsisBudget = showFullDetails ? Math.max(0, Math.min(layout.mode === "wide" ? 3 : 2, budget - fixedRowsUsed - artHeight)) : 0;
+  const synopsisLines = synopsisBudget > 0 && (meta?.synopsis || meta?.description) ? wrapText(meta.synopsis || meta.description || "", innerWidth).slice(0, synopsisBudget) : [];
+  const watchHandler = spotlightControls?.onWatch || onWatchItem;
+  const saveHandler = spotlightControls?.onToggleSave || onToggleSave;
+  return /* @__PURE__ */ React9.createElement(
+    GlowBox,
+    {
+      width,
+      baseColor: "#EC4899",
+      glowColor: "#8B5CF6",
+      animations,
+      paddingX: 1
+    },
+    /* @__PURE__ */ React9.createElement(Box9, { justifyContent: "space-between" }, /* @__PURE__ */ React9.createElement(Text9, { color: theme.sakura, bold: true }, spotlightControls ? `${GLYPHS.starFull} SPOTLIGHT (${spotlightControls.index + 1}/${spotlightControls.total})` : `${GLYPHS.brand} ANIME CARD`), /* @__PURE__ */ React9.createElement(Text9, { color: inMyList ? theme.amber : theme.slate }, inMyList ? `${GLYPHS.starFull} Saved` : `${GLYPHS.starEmpty}`)),
+    showArt ? /* @__PURE__ */ React9.createElement(Box9, { justifyContent: "center", marginTop: 0 }, /* @__PURE__ */ React9.createElement(
+      AnimeArtwork,
+      {
+        title: item.label,
+        imageUrl: item.imageUrl,
+        width: Math.min(innerWidth, layout.artworkWidth),
+        height: artHeight
+      }
+    )) : null,
+    /* @__PURE__ */ React9.createElement(Box9, { marginTop: 0, flexDirection: "column" }, /* @__PURE__ */ React9.createElement(Text9, { color: theme.ink, bold: true }, truncate(item.label, innerWidth)), showFullDetails ? /* @__PURE__ */ React9.createElement(React9.Fragment, null, facts.length > 0 ? /* @__PURE__ */ React9.createElement(Text9, { color: theme.cyan }, truncate(facts.join(" \xB7 "), innerWidth)) : item.badge ? /* @__PURE__ */ React9.createElement(Text9, { color: theme.cyan }, truncate(item.badge, innerWidth)) : null, meta?.averageScore !== void 0 ? /* @__PURE__ */ React9.createElement(Text9, null, /* @__PURE__ */ React9.createElement(Text9, { color: theme.yellow }, score.glyphs, " "), /* @__PURE__ */ React9.createElement(Text9, { color: theme.violet }, score.bar, " "), /* @__PURE__ */ React9.createElement(Text9, { color: theme.ink, bold: true }, score.text)) : null, meta?.genres?.length ? /* @__PURE__ */ React9.createElement(Text9, { color: theme.silver }, truncate(meta.genres.slice(0, 4).join(" \u2022 "), innerWidth)) : null, historyBadge ? /* @__PURE__ */ React9.createElement(Text9, { color: theme.mint, bold: true }, GLYPHS.play, " ", truncate(historyBadge, innerWidth - 2)) : null) : /* @__PURE__ */ React9.createElement(Text9, { color: theme.cyan }, truncate([facts[0], facts[1], meta?.averageScore !== void 0 ? `\u2605 ${meta.averageScore}%` : item.badge].filter(Boolean).join(" \xB7 "), innerWidth)), synopsisLines.length > 0 ? /* @__PURE__ */ React9.createElement(Box9, { flexDirection: "column", marginTop: 0 }, synopsisLines.map((line, i) => /* @__PURE__ */ React9.createElement(Text9, { key: i, color: theme.silver, dimColor: true }, line))) : null),
+    /* @__PURE__ */ React9.createElement(Box9, { marginTop: 0, justifyContent: "space-between" }, /* @__PURE__ */ React9.createElement(Box9, null, watchHandler ? /* @__PURE__ */ React9.createElement(Box9, { marginRight: 1 }, /* @__PURE__ */ React9.createElement(PillButton, { label: `${GLYPHS.play} Watch`, color: theme.mint, onClick: () => watchHandler(item) })) : null, saveHandler ? /* @__PURE__ */ React9.createElement(Box9, { marginRight: 1 }, /* @__PURE__ */ React9.createElement(
+      PillButton,
+      {
+        label: inMyList ? `${GLYPHS.starFull} Saved` : `${GLYPHS.starEmpty} Save`,
+        color: theme.amber,
+        onClick: () => saveHandler(item)
+      }
+    )) : null), spotlightControls?.onNext && spotlightControls.total > 1 ? /* @__PURE__ */ React9.createElement(PillButton, { label: "\u21BB Next", color: theme.cyan, onClick: spotlightControls.onNext }) : null)
+  );
+}
+
+// src/tui/screens/HomeHubScreen.tsx
+function HomeHubScreen({
+  layout,
+  history,
+  trending,
+  loadingFeed,
+  showInspectorDrawer,
+  isFocused,
+  settings,
+  loggedIn,
+  activeDownloads,
+  isInMyListFn,
+  onSelectAnime,
+  onResumeHistory,
+  onQuickAction,
+  onToggleMyListItem
+}) {
+  const [spotlightIndex, setSpotlightIndex] = useState7(0);
   const menuItems = [
-    { key: "player", label: "Video Player", type: "select" },
-    { key: "skipMode", label: "AniSkip Mode", type: "select" },
-    { key: "anime4k", label: "Anime4K Upscaling", type: "toggle" },
-    { key: "anime4kMode", label: "Anime4K Mode", type: "select" },
-    { key: "download", label: "Download Anime4K Shaders", type: "action" },
-    ...PROVIDER_ITEMS.map((p) => ({
-      key: `prov_${p.key}`,
-      provKey: p.key,
-      label: p.label,
-      type: "provider-toggle"
-    })),
-    { key: "back", label: "\u2190 Back", type: "action" }
+    ...loggedIn ? [{ value: "nav:profile", label: "Profile & Cloud Sync", icon: "\u263E" }] : [],
+    ...history.length > 0 ? [{ value: "nav:continue", label: "Continue Watching", icon: "\u25B6", badge: `${history.length}` }] : [],
+    { value: "nav:search", label: "Search Anime", icon: "\u2315", badge: "/" },
+    { value: "nav:browse", label: "Browse & Discover", icon: "\u2756" },
+    { value: "nav:mylist", label: "My List", icon: "\u2605" },
+    { value: "nav:downloads", label: "Downloads", icon: "\u2B07", badge: activeDownloads > 0 ? `${activeDownloads} active` : void 0 },
+    { value: "nav:random", label: "Random Anime", icon: "\u2726" },
+    { value: "nav:settings", label: "Settings", icon: "\u2699" },
+    ...!loggedIn ? [{ value: "nav:profile", label: "Login / Cloud Sync", icon: "\u263E" }] : [],
+    { value: "nav:help", label: "Controls & Help", icon: "?" },
+    { value: "nav:quit", label: "Exit", icon: "\u2715" }
+  ];
+  const trendingItems = trending.slice(0, 10).map((a) => {
+    const title = getAnimeDisplayTitle(a);
+    return {
+      id: a.id,
+      label: title,
+      badge: a.averageScore ? `\u2605 ${a.averageScore}%` : a.format || void 0,
+      imageUrl: a.poster || a.artwork,
+      meta: a
+    };
+  });
+  useEffect7(() => {
+    if (!settings.animations || trendingItems.length <= 1) return;
+    const t = setInterval(() => {
+      setSpotlightIndex((i) => (i + 1) % trendingItems.length);
+    }, 6e3);
+    return () => clearInterval(t);
+  }, [settings.animations, trendingItems.length]);
+  const spotlightItem = trendingItems.length > 0 ? trendingItems[spotlightIndex % trendingItems.length] : void 0;
+  const latest = history[0];
+  const latestProg = latest ? getWatchProgress(latest.id, latest.episode) : null;
+  const latestPct = latestProg ? getWatchPercentage(latestProg.watchTime, latestProg.duration) : 0;
+  useInput5(
+    (input) => {
+      if (!isFocused) return;
+      if (input === "r" && latest) {
+        onResumeHistory(latest);
+      } else if (input === "x") {
+        onQuickAction("random");
+      } else if (input === "s" || input === "/") {
+        onQuickAction("search");
+      } else if (input === " " && trendingItems.length > 1) {
+        setSpotlightIndex((i) => (i + 1) % trendingItems.length);
+      } else if (input === "w" && spotlightItem) {
+        onSelectAnime(spotlightItem);
+      } else if (input === "m" && spotlightItem) {
+        onToggleMyListItem(spotlightItem);
+      }
+    },
+    { isActive: isFocused }
+  );
+  const leftWidth = layout.showInspector ? layout.leftPaneWidth : layout.contentWidth;
+  const compactResume = layout.paneHeight < 18;
+  const resumeRows = latest ? compactResume ? 1 : latestPct > 0 ? 4 : 3 : 0;
+  const bodyBudget = Math.max(8, layout.paneHeight - resumeRows);
+  const listMaxRows = Math.max(5, Math.min(menuItems.length, bodyBudget - 3));
+  if (layout.mode === "compact" && showInspectorDrawer && spotlightItem) {
+    return /* @__PURE__ */ React10.createElement(Box10, { width: layout.contentWidth }, /* @__PURE__ */ React10.createElement(
+      InspectorPane,
+      {
+        item: spotlightItem,
+        layout,
+        inMyList: Boolean(spotlightItem.id && isInMyListFn(spotlightItem.id)),
+        animations: settings.animations,
+        spotlightControls: {
+          index: spotlightIndex % Math.max(1, trendingItems.length),
+          total: trendingItems.length,
+          loading: loadingFeed,
+          onNext: () => setSpotlightIndex((i) => (i + 1) % Math.max(1, trendingItems.length)),
+          onWatch: onSelectAnime,
+          onToggleSave: onToggleMyListItem,
+          onOpenSearch: () => onQuickAction("search")
+        }
+      }
+    ));
+  }
+  return /* @__PURE__ */ React10.createElement(Box10, { width: layout.contentWidth, flexDirection: "column" }, latest ? compactResume ? /* @__PURE__ */ React10.createElement(ClickBox, { onClick: () => onResumeHistory(latest), active: isFocused, justifyContent: "space-between", width: layout.contentWidth }, /* @__PURE__ */ React10.createElement(Text10, null, /* @__PURE__ */ React10.createElement(Text10, { color: theme.mint, bold: true }, GLYPHS.play, " CONTINUE "), /* @__PURE__ */ React10.createElement(Text10, { color: theme.ink, bold: true }, truncate(latest.title, Math.max(12, layout.contentWidth - 36))), /* @__PURE__ */ React10.createElement(Text10, { color: theme.cyan }, " \xB7 Ep ", latest.episode, latestPct > 0 ? ` (${latestPct}%)` : "")), /* @__PURE__ */ React10.createElement(Text10, { color: theme.amber, bold: true }, "[\u25B6 Resume]")) : /* @__PURE__ */ React10.createElement(ClickBox, { onClick: () => onResumeHistory(latest), active: isFocused }, /* @__PURE__ */ React10.createElement(
+    GlowBox,
+    {
+      width: layout.contentWidth,
+      baseColor: "#22C55E",
+      glowColor: "#06B6D4",
+      animations: settings.animations,
+      paddingX: 1,
+      marginBottom: 0
+    },
+    /* @__PURE__ */ React10.createElement(Box10, { justifyContent: "space-between" }, /* @__PURE__ */ React10.createElement(Text10, null, /* @__PURE__ */ React10.createElement(Text10, { color: theme.mint, bold: true }, GLYPHS.play, " CONTINUE  "), /* @__PURE__ */ React10.createElement(Text10, { color: theme.ink, bold: true }, truncate(latest.title, Math.max(16, layout.contentWidth - 46))), /* @__PURE__ */ React10.createElement(Text10, { color: theme.cyan }, " \xB7 Ep ", latest.episode, " (", latest.category.toUpperCase(), ")")), /* @__PURE__ */ React10.createElement(Text10, { color: theme.amber, bold: true }, "[\u25B6 Resume]")),
+    latestPct > 0 ? /* @__PURE__ */ React10.createElement(Text10, null, /* @__PURE__ */ React10.createElement(Text10, { color: theme.sakura }, "\u2588".repeat(Math.round(latestPct / 5)) + "\u2591".repeat(20 - Math.round(latestPct / 5))), /* @__PURE__ */ React10.createElement(Text10, { color: theme.silver }, " ", latestPct, "%")) : null
+  )) : null, /* @__PURE__ */ React10.createElement(Box10, { width: layout.contentWidth, flexDirection: "row", alignItems: "flex-start" }, /* @__PURE__ */ React10.createElement(Box10, { width: leftWidth, marginRight: layout.showInspector ? 2 : 0, flexDirection: "column" }, /* @__PURE__ */ React10.createElement(
+    SelectableList,
+    {
+      items: menuItems,
+      onSelect: (item) => {
+        if (item.value?.startsWith("nav:")) {
+          onQuickAction(item.value.slice(4));
+        }
+      },
+      title: `${GLYPHS.brand} Anime Menu`,
+      accentColor: theme.cyan,
+      width: leftWidth,
+      maxRows: listMaxRows,
+      focused: isFocused,
+      enableFilter: false,
+      animations: settings.animations
+    }
+  )), layout.showInspector ? /* @__PURE__ */ React10.createElement(
+    InspectorPane,
+    {
+      item: spotlightItem,
+      layout,
+      maxHeight: bodyBudget,
+      inMyList: Boolean(spotlightItem?.id && isInMyListFn(spotlightItem.id)),
+      animations: settings.animations,
+      spotlightControls: {
+        index: spotlightIndex % Math.max(1, trendingItems.length),
+        total: trendingItems.length,
+        loading: loadingFeed,
+        onNext: () => setSpotlightIndex((i) => (i + 1) % Math.max(1, trendingItems.length)),
+        onWatch: onSelectAnime,
+        onToggleSave: onToggleMyListItem,
+        onOpenSearch: () => onQuickAction("search")
+      }
+    }
+  ) : null));
+}
+
+// src/tui/screens/SearchScreen.tsx
+import React11, { useEffect as useEffect8, useState as useState8 } from "react";
+import { Box as Box11, Text as Text11, useInput as useInput6 } from "ink";
+import TextInput from "ink-text-input";
+function SearchScreen({
+  layout,
+  initialQuery,
+  results,
+  searching,
+  searchError,
+  isFocused,
+  showInspectorDrawer,
+  isInMyListFn,
+  onSearch,
+  onSelectAnime,
+  onToggleMyListItem,
+  onBack,
+  onInputFocusChange
+}) {
+  const [query, setQuery] = useState8(initialQuery);
+  const [submittedQuery, setSubmittedQuery] = useState8(initialQuery);
+  const [hasSearched, setHasSearched] = useState8(Boolean(initialQuery));
+  const [inputFocused, setInputFocused] = useState8(results.length === 0 && !initialQuery);
+  const [highlighted, setHighlighted] = useState8(results[0]);
+  useEffect8(() => {
+    onInputFocusChange?.(inputFocused && isFocused);
+  }, [inputFocused, isFocused, onInputFocusChange]);
+  useEffect8(() => {
+    return () => {
+      onInputFocusChange?.(false);
+    };
+  }, [onInputFocusChange]);
+  useEffect8(() => {
+    if (results.length > 0) {
+      setHighlighted(results[0]);
+    }
+  }, [results]);
+  const submitQuery = (val) => {
+    const trimmed = val.replace(/[\r\n]+/g, "").trim();
+    if (!trimmed) return;
+    setSubmittedQuery(trimmed);
+    setHasSearched(true);
+    setInputFocused(false);
+    onSearch(trimmed);
+  };
+  useInput6(
+    (input, key) => {
+      if (!isFocused) return;
+      if (key.escape) {
+        onBack();
+        return;
+      }
+      if (inputFocused) {
+        if (key.downArrow && results.length > 0) {
+          setInputFocused(false);
+        }
+        return;
+      }
+      if (input === "/" || input === "s") {
+        setInputFocused(true);
+      } else if (input === "b" || key.leftArrow) {
+        onBack();
+      }
+    },
+    { isActive: isFocused }
+  );
+  const leftWidth = layout.showInspector ? layout.leftPaneWidth : layout.contentWidth;
+  if (layout.mode === "compact" && showInspectorDrawer && highlighted) {
+    return /* @__PURE__ */ React11.createElement(Box11, { width: layout.contentWidth }, /* @__PURE__ */ React11.createElement(
+      InspectorPane,
+      {
+        item: highlighted,
+        layout,
+        inMyList: Boolean(highlighted.id && isInMyListFn(highlighted.id)),
+        onWatchItem: onSelectAnime,
+        onToggleSave: onToggleMyListItem
+      }
+    ));
+  }
+  return /* @__PURE__ */ React11.createElement(Box11, { width: layout.contentWidth, flexDirection: "row", alignItems: "flex-start" }, /* @__PURE__ */ React11.createElement(Box11, { width: leftWidth, flexDirection: "column", marginRight: layout.showInspector ? 2 : 0 }, /* @__PURE__ */ React11.createElement(ClickBox, { onClick: () => setInputFocused(true), active: isFocused }, /* @__PURE__ */ React11.createElement(
+    GlowBox,
+    {
+      width: leftWidth,
+      baseColor: inputFocused ? "#F472B6" : "#8B5CF6",
+      glowColor: "#06B6D4",
+      active: inputFocused && isFocused,
+      animations: true,
+      paddingX: 1
+    },
+    /* @__PURE__ */ React11.createElement(Box11, { justifyContent: "space-between" }, /* @__PURE__ */ React11.createElement(Box11, null, /* @__PURE__ */ React11.createElement(Text11, { color: theme.sakura, bold: true }, GLYPHS.brand, " Search: "), inputFocused && isFocused ? /* @__PURE__ */ React11.createElement(
+      TextInput,
+      {
+        value: query,
+        onChange: (v) => setQuery(v.replace(/[\r\n]/g, "")),
+        onSubmit: submitQuery,
+        placeholder: "Title + Enter\u2026"
+      }
+    ) : /* @__PURE__ */ React11.createElement(Text11, { color: query ? theme.ink : theme.slate }, query || "Click or / to search\u2026")), /* @__PURE__ */ React11.createElement(Box11, null, /* @__PURE__ */ React11.createElement(Box11, { marginRight: 1 }, /* @__PURE__ */ React11.createElement(PillButton, { label: "Go", color: theme.mint, onClick: () => submitQuery(query), active: isFocused })), /* @__PURE__ */ React11.createElement(PillButton, { label: "\u2190 Back", color: theme.silver, onClick: onBack, active: isFocused })))
+  )), searching ? /* @__PURE__ */ React11.createElement(GlowBox, { width: leftWidth, baseColor: "#06B6D4", glowColor: "#F472B6", paddingX: 1, paddingY: 1 }, /* @__PURE__ */ React11.createElement(NekoLoader, { text: `Searching for "${submittedQuery || query}"\u2026`, animations: true })) : searchError ? /* @__PURE__ */ React11.createElement(GlowBox, { width: leftWidth, baseColor: "#EF4444", glowColor: "#F59E0B", paddingX: 1 }, /* @__PURE__ */ React11.createElement(Text11, { color: theme.crimson, bold: true }, GLYPHS.cross, " ", searchError), /* @__PURE__ */ React11.createElement(Text11, { color: theme.silver }, "Tip: Check your connection or try another title.")) : /* @__PURE__ */ React11.createElement(
+    SelectableList,
+    {
+      items: results,
+      onSelect: onSelectAnime,
+      onHighlight: (item) => setHighlighted(item),
+      onAction: (act, item) => {
+        if (act === "m") onToggleMyListItem(item);
+      },
+      title: `Search Results${results.length ? ` (${results.length})` : ""}`,
+      subtitle: results.length > 0 ? "Click or Enter: episodes \xB7 m: save \xB7 /: new search" : void 0,
+      accentColor: theme.violet,
+      width: leftWidth,
+      maxRows: Math.max(5, Math.min(14, layout.listRows - 2)),
+      focused: isFocused && !inputFocused,
+      enableFilter: false,
+      emptyText: hasSearched ? `No anime found for "${submittedQuery}". Try another title.` : "Type an anime title above and press Enter."
+    }
+  )), layout.showInspector ? /* @__PURE__ */ React11.createElement(
+    InspectorPane,
+    {
+      item: highlighted,
+      layout,
+      inMyList: Boolean(highlighted?.id && isInMyListFn(highlighted.id)),
+      onWatchItem: onSelectAnime,
+      onToggleSave: onToggleMyListItem,
+      spotlightControls: highlighted ? void 0 : { index: 0, total: 0, loading: searching }
+    }
+  ) : null);
+}
+
+// src/tui/screens/BrowseScreen.tsx
+import React12, { useState as useState9 } from "react";
+import { Box as Box12 } from "ink";
+var BROWSE_CATEGORIES = [
+  { value: "trending", label: "Trending Now", icon: GLYPHS.bolt, badge: "Hot" },
+  { value: "popular-season", label: "Popular This Season", icon: GLYPHS.starFull, badge: "Season" },
+  { value: "top-rated", label: "Top Rated", icon: GLYPHS.starFull, badge: "Classics" },
+  { value: "airing", label: "Currently Airing", icon: GLYPHS.play, badge: "Weekly" },
+  { value: "upcoming", label: "Upcoming", icon: GLYPHS.hollow, badge: "Soon" },
+  { value: "movies", label: "Anime Movies", icon: GLYPHS.bullet, badge: "Film" },
+  { value: "genre", label: "By Genre", icon: GLYPHS.bullet, badge: "Tags" },
+  { value: "season", label: "By Season & Year", icon: GLYPHS.bullet, badge: "Archive" },
+  { value: "surprise", label: "Surprise Me", icon: GLYPHS.brand, badge: "Lucky" }
+];
+var SEASON_OPTIONS = [
+  { value: "SPRING-2026", label: "Spring 2026 (Current)", icon: GLYPHS.starFull },
+  { value: "WINTER-2026", label: "Winter 2026", icon: GLYPHS.bullet },
+  { value: "FALL-2025", label: "Fall 2025", icon: GLYPHS.bullet },
+  { value: "SUMMER-2025", label: "Summer 2025", icon: GLYPHS.bullet },
+  { value: "SPRING-2025", label: "Spring 2025", icon: GLYPHS.bullet },
+  { value: "WINTER-2025", label: "Winter 2025", icon: GLYPHS.bullet },
+  { value: "FALL-2024", label: "Fall 2024", icon: GLYPHS.bullet },
+  { value: "SUMMER-2024", label: "Summer 2024", icon: GLYPHS.bullet },
+  { value: "SPRING-2024", label: "Spring 2024", icon: GLYPHS.bullet },
+  { value: "WINTER-2024", label: "Winter 2024", icon: GLYPHS.bullet }
+];
+function BrowseResultsScreen({
+  layout,
+  title,
+  items,
+  page,
+  source,
+  canSort,
+  isFocused,
+  showInspectorDrawer,
+  isInMyListFn,
+  onSelectAnime,
+  onNextPage,
+  onPrevPage,
+  onSortToggle,
+  onToggleMyListItem,
+  onBack
+}) {
+  const [highlighted, setHighlighted] = useState9(items[0]);
+  const leftWidth = layout.showInspector ? layout.leftPaneWidth : layout.contentWidth;
+  if (layout.mode === "compact" && showInspectorDrawer && highlighted) {
+    return /* @__PURE__ */ React12.createElement(Box12, { width: layout.contentWidth }, /* @__PURE__ */ React12.createElement(
+      InspectorPane,
+      {
+        item: highlighted,
+        layout,
+        inMyList: Boolean(highlighted.id && isInMyListFn(highlighted.id))
+      }
+    ));
+  }
+  return /* @__PURE__ */ React12.createElement(Box12, { width: layout.contentWidth, flexDirection: "row", alignItems: "flex-start" }, /* @__PURE__ */ React12.createElement(Box12, { width: leftWidth, marginRight: layout.showInspector ? 2 : 0 }, /* @__PURE__ */ React12.createElement(
+    SelectableList,
+    {
+      items,
+      onSelect: onSelectAnime,
+      onHighlight: (item) => setHighlighted(item),
+      onBack,
+      onAction: (act, item) => {
+        if (act === "n") onNextPage();
+        else if (act === "p") onPrevPage();
+        else if (act === "s" && canSort) onSortToggle();
+        else if (act === "m") onToggleMyListItem(item);
+      },
+      title: `${title} \xB7 Page ${page}`,
+      subtitle: `Source: ${source || "auto"} \xB7 n/p: page${canSort ? " \xB7 s: sort" : ""} \xB7 m: bookmark`,
+      accentColor: theme.violet,
+      width: leftWidth,
+      maxRows: Math.min(14, layout.listRows),
+      focused: isFocused
+    }
+  )), layout.showInspector ? /* @__PURE__ */ React12.createElement(
+    InspectorPane,
+    {
+      item: highlighted,
+      layout,
+      inMyList: Boolean(highlighted?.id && isInMyListFn(highlighted.id)),
+      onWatchItem: onSelectAnime,
+      onToggleSave: onToggleMyListItem
+    }
+  ) : null);
+}
+
+// src/tui/screens/AnimeWorkspaceScreen.tsx
+import React13, { useState as useState10 } from "react";
+import { Box as Box13, Text as Text12, useInput as useInput7 } from "ink";
+function AnimeWorkspaceScreen({
+  layout,
+  animeInfo,
+  audioType,
+  history,
+  settings,
+  inMyList,
+  isFocused,
+  onToggleAudio,
+  onPlayEpisode,
+  onDownloadEpisode,
+  onDownloadAll,
+  onToggleMyList,
+  onPlayTrailer,
+  onBack
+}) {
+  const [focusPane, setFocusPane] = useState10("episodes");
+  const [synopsisOffset, setSynopsisOffset] = useState10(0);
+  const displayTitle = getAnimeDisplayTitle(animeInfo);
+  const score = renderScore(animeInfo.averageScore);
+  const subEps = animeInfo.episodes?.sub || [];
+  const dubEps = animeInfo.episodes?.dub || [];
+  const hasDub = dubEps.length > 0;
+  const hasSub = subEps.length > 0;
+  let rawEps = audioType === "dub" && hasDub ? dubEps : hasSub ? subEps : dubEps;
+  if (!rawEps.length) {
+    const count = animeInfo.totalEpisodes || animeInfo.stats?.episodes?.sub || 1;
+    rawEps = Array.from({ length: Math.max(1, count) }, (_, idx) => ({
+      id: `ep::fallback::${animeInfo.id || "unknown"}::${idx + 1}`,
+      number: idx + 1,
+      title: count === 1 ? displayTitle : `Episode ${idx + 1}`
+    }));
+  }
+  const seenNums = /* @__PURE__ */ new Set();
+  const cleanEps = rawEps.map((e, idx) => ({
+    id: e.id || e.episodeId,
+    episodeId: e.episodeId || e.id,
+    number: e.number || idx + 1,
+    title: e.title
+  })).filter((e) => {
+    if (seenNums.has(e.number)) return false;
+    seenNums.add(e.number);
+    return true;
+  }).sort((a, b) => a.number - b.number);
+  const histEntry = history.find((h) => h.id === animeInfo.id);
+  const episodeItems = cleanEps.map((e) => {
+    const prog = getWatchProgress(animeInfo.id, e.number);
+    const pct = prog ? getWatchPercentage(prog.watchTime, prog.duration) : 0;
+    const local = isEpisodeDownloaded(displayTitle, e.number, settings);
+    const isLast = histEntry?.episode === e.number;
+    const tags = [];
+    if (local) tags.push("LOCAL");
+    if (pct >= 95) tags.push(`${GLYPHS.check} Watched`);
+    else if (pct > 0) tags.push(`${GLYPHS.play} ${pct}%`);
+    else if (isLast) tags.push("Last");
+    return {
+      id: e.id || `ep-${e.number}`,
+      episodeId: e.episodeId,
+      number: e.number,
+      label: `Ep ${e.number}${e.title && !e.title.includes("Episode") ? `: ${e.title}` : ""}`,
+      rightMeta: tags.join(" \xB7 ")
+    };
+  });
+  const isSplit = layout.mode !== "compact";
+  const infoWidth = isSplit ? Math.max(32, Math.floor(layout.contentWidth * 0.46)) : layout.contentWidth;
+  const epWidth = isSplit ? Math.max(30, layout.contentWidth - infoWidth - 2) : layout.contentWidth;
+  const synopsisWidth = Math.max(20, infoWidth - 4);
+  const synopsisLines = wrapText(animeInfo.synopsis || animeInfo.description || "No synopsis available.", synopsisWidth);
+  const maxSynRows = layout.mode === "wide" ? 6 : 3;
+  const isAiring = animeInfo.status === "RELEASING" || Boolean(animeInfo.nextAiringEpisode);
+  const facts = [
+    animeInfo.format || "TV",
+    isAiring ? "Airing" : animeInfo.status || "Unknown",
+    animeInfo.year ? String(animeInfo.year) : null,
+    animeInfo.studios?.length ? animeInfo.studios.slice(0, 2).join(", ") : null
+  ].filter(Boolean);
+  useInput7(
+    (input, key) => {
+      if (!isFocused) return;
+      if (key.tab) {
+        setFocusPane((p) => p === "episodes" ? "synopsis" : "episodes");
+        return;
+      }
+      if (input === "a" && hasDub) {
+        onToggleAudio();
+        return;
+      }
+      if (input === "m") {
+        onToggleMyList();
+        return;
+      }
+      if (input === "t") {
+        onPlayTrailer();
+        return;
+      }
+      if (input === "A") {
+        onDownloadAll(cleanEps.map((e) => ({ ...e, label: `Episode ${e.number}` })));
+        return;
+      }
+      if (focusPane === "synopsis") {
+        if (key.escape || input === "b") {
+          onBack();
+        } else if (key.upArrow || input === "k") {
+          setSynopsisOffset((s) => Math.max(0, s - 1));
+        } else if (key.downArrow || input === "j") {
+          setSynopsisOffset((s) => Math.min(Math.max(0, synopsisLines.length - maxSynRows), s + 1));
+        }
+      }
+    },
+    { isActive: isFocused }
+  );
+  const infoPanel = /* @__PURE__ */ React13.createElement(
+    GlowBox,
+    {
+      width: infoWidth,
+      baseColor: focusPane === "synopsis" ? "#F59E0B" : "#F472B6",
+      glowColor: "#8B5CF6",
+      active: focusPane === "synopsis",
+      animations: settings.animations,
+      paddingX: 1,
+      marginRight: isSplit ? 2 : 0
+    },
+    /* @__PURE__ */ React13.createElement(Box13, { flexDirection: "column" }, /* @__PURE__ */ React13.createElement(Box13, { flexDirection: "row" }, layout.rows >= 22 ? /* @__PURE__ */ React13.createElement(Box13, { marginRight: 1, flexShrink: 0 }, /* @__PURE__ */ React13.createElement(
+      AnimeArtwork,
+      {
+        title: displayTitle,
+        imageUrl: animeInfo.poster,
+        width: layout.mode === "wide" ? 20 : 16,
+        height: layout.mode === "wide" ? 10 : 8
+      }
+    )) : null, /* @__PURE__ */ React13.createElement(Box13, { flexDirection: "column", flexGrow: 1 }, /* @__PURE__ */ React13.createElement(Text12, { color: theme.sakura, bold: true, wrap: "wrap" }, truncate(displayTitle, Math.max(16, infoWidth - 24))), animeInfo.titles?.romaji && animeInfo.titles.romaji !== displayTitle ? /* @__PURE__ */ React13.createElement(Text12, { color: theme.cyan, dimColor: true, wrap: "wrap" }, truncate(animeInfo.titles.romaji, Math.max(16, infoWidth - 24))) : null, /* @__PURE__ */ React13.createElement(Text12, { color: theme.amber, wrap: "wrap" }, facts.join(" \xB7 ")), /* @__PURE__ */ React13.createElement(Text12, null, /* @__PURE__ */ React13.createElement(Text12, { color: theme.amber }, score.glyphs, " "), /* @__PURE__ */ React13.createElement(Text12, { color: theme.ink, bold: true }, score.text)), animeInfo.nextAiringEpisode ? /* @__PURE__ */ React13.createElement(Text12, { color: theme.mint }, "Ep ", animeInfo.nextAiringEpisode.episode, " ", formatTimeUntilAiring(animeInfo.nextAiringEpisode.timeUntilAiring)) : null, animeInfo.genres?.length ? /* @__PURE__ */ React13.createElement(Text12, { color: theme.silver, wrap: "wrap" }, animeInfo.genres.slice(0, 4).join(" \u2022 ")) : null)), /* @__PURE__ */ React13.createElement(Box13, { flexDirection: "column", marginTop: 0 }, /* @__PURE__ */ React13.createElement(Box13, { justifyContent: "space-between" }, /* @__PURE__ */ React13.createElement(Text12, { color: theme.violet, bold: true }, "Synopsis"), /* @__PURE__ */ React13.createElement(Box13, null, synopsisLines.length > maxSynRows ? /* @__PURE__ */ React13.createElement(React13.Fragment, null, /* @__PURE__ */ React13.createElement(
+      PillButton,
+      {
+        label: "\u25B2",
+        color: theme.slate,
+        onClick: () => setSynopsisOffset((s) => Math.max(0, s - 1)),
+        active: isFocused
+      }
+    ), /* @__PURE__ */ React13.createElement(Box13, { marginLeft: 1 }, /* @__PURE__ */ React13.createElement(
+      PillButton,
+      {
+        label: "\u25BC",
+        color: theme.slate,
+        onClick: () => setSynopsisOffset((s) => Math.min(Math.max(0, synopsisLines.length - maxSynRows), s + 1)),
+        active: isFocused
+      }
+    ))) : /* @__PURE__ */ React13.createElement(Text12, { color: theme.slate }, "Tab: ", focusPane === "synopsis" ? "episodes" : "synopsis"))), synopsisLines.slice(synopsisOffset, synopsisOffset + maxSynRows).map((line, idx) => /* @__PURE__ */ React13.createElement(Text12, { key: idx, color: theme.ink }, line)))),
+    /* @__PURE__ */ React13.createElement(Box13, { marginTop: 1, justifyContent: "space-between" }, /* @__PURE__ */ React13.createElement(Box13, null, /* @__PURE__ */ React13.createElement(
+      PillButton,
+      {
+        label: hasDub ? `${audioType.toUpperCase()} \u21C4` : audioType.toUpperCase(),
+        color: audioType === "dub" ? theme.sakura : theme.cyan,
+        onClick: hasDub ? onToggleAudio : void 0,
+        active: isFocused
+      }
+    ), /* @__PURE__ */ React13.createElement(Box13, { marginLeft: 1 }, /* @__PURE__ */ React13.createElement(
+      PillButton,
+      {
+        label: inMyList ? `${GLYPHS.starFull} Saved` : `${GLYPHS.starEmpty} Save`,
+        color: inMyList ? theme.amber : theme.silver,
+        onClick: onToggleMyList,
+        active: isFocused
+      }
+    ))), /* @__PURE__ */ React13.createElement(Box13, null, animeInfo.trailer?.id || animeInfo.trailer?.url ? /* @__PURE__ */ React13.createElement(Box13, { marginRight: 1 }, /* @__PURE__ */ React13.createElement(PillButton, { label: "\u25B6 Trailer", color: theme.cyan, onClick: onPlayTrailer, active: isFocused })) : null, /* @__PURE__ */ React13.createElement(
+      PillButton,
+      {
+        label: "\u2B07 All",
+        color: theme.violet,
+        onClick: () => onDownloadAll(cleanEps.map((e) => ({ ...e, label: `Episode ${e.number}` }))),
+        active: isFocused
+      }
+    )))
+  );
+  const epListPanel = /* @__PURE__ */ React13.createElement(
+    SelectableList,
+    {
+      items: episodeItems,
+      onSelect: (item) => onPlayEpisode({
+        id: item.id,
+        episodeId: item.episodeId,
+        number: item.number || 1,
+        label: item.label
+      }),
+      onAction: (act, item) => {
+        if (act === "d") {
+          onDownloadEpisode({
+            id: item.id,
+            episodeId: item.episodeId,
+            number: item.number || 1,
+            label: item.label
+          });
+        }
+      },
+      onBack,
+      title: `${GLYPHS.play} Episodes (${audioType.toUpperCase()} \xB7 ${episodeItems.length})`,
+      subtitle: "Click or Enter: play \xB7 d: download \xB7 /: jump",
+      accentColor: theme.cyan,
+      width: epWidth,
+      maxRows: isSplit ? Math.min(14, layout.listRows) : Math.max(5, layout.listRows - 7),
+      focused: isFocused && focusPane === "episodes",
+      showNumbers: false,
+      enableFilter: true,
+      filterPlaceholder: "Press / to jump to episode number\u2026",
+      animations: settings.animations
+    }
+  );
+  return /* @__PURE__ */ React13.createElement(Box13, { width: layout.contentWidth, flexDirection: isSplit ? "row" : "column", alignItems: isSplit ? "flex-start" : void 0 }, infoPanel, epListPanel);
+}
+
+// src/tui/screens/PlayingScreen.tsx
+import React14 from "react";
+import { Box as Box14, Text as Text13 } from "ink";
+function PlayingScreen({
+  layout,
+  animeTitle,
+  episodeNumber,
+  paused,
+  providers,
+  providerIndex,
+  isFocused,
+  animations = true,
+  onAction
+}) {
+  const activeProvider = providers[providerIndex];
+  const items = [
+    { value: "pause", label: paused ? "Resume Player" : "Pause Player", icon: paused ? GLYPHS.play : GLYPHS.pause },
+    { value: "next", label: "Next Episode", icon: GLYPHS.play },
+    { value: "prev", label: "Previous Episode", icon: GLYPHS.hollow },
+    { value: "download", label: "Download This Episode", icon: GLYPHS.download },
+    { value: "provider", label: `Switch Provider (${providerIndex + 1}/${Math.max(1, providers.length)})`, icon: GLYPHS.brand },
+    { value: "back", label: "Back to Episodes", icon: GLYPHS.cross }
+  ];
+  const cardWidth = Math.min(72, layout.contentWidth);
+  return /* @__PURE__ */ React14.createElement(Box14, { width: layout.contentWidth, flexDirection: "column", alignItems: "center" }, /* @__PURE__ */ React14.createElement(
+    GlowBox,
+    {
+      width: cardWidth,
+      baseColor: "#06B6D4",
+      glowColor: "#F472B6",
+      animations,
+      paddingX: 2,
+      paddingY: 1,
+      marginBottom: 1,
+      alignItems: "center"
+    },
+    /* @__PURE__ */ React14.createElement(Text13, { color: theme.yellow, bold: true }, NEKO_MOODS.playing, "  NOW PLAYING  ", paused ? "\xB7 PAUSED" : "\xB7 LIVE"),
+    /* @__PURE__ */ React14.createElement(Text13, { color: theme.sakura, bold: true }, animeTitle),
+    /* @__PURE__ */ React14.createElement(Text13, { color: theme.ink }, "Episode ", episodeNumber),
+    /* @__PURE__ */ React14.createElement(Text13, { color: theme.silver }, "Source: ", activeProvider?.name || "Unknown"),
+    /* @__PURE__ */ React14.createElement(Box14, { marginTop: 1 }, /* @__PURE__ */ React14.createElement(EqualizerBars, { paused, animations, bars: Math.min(18, Math.floor((cardWidth - 8) / 2)) }))
+  ), /* @__PURE__ */ React14.createElement(
+    SelectableList,
+    {
+      items,
+      onSelect: (item) => onAction(item.value),
+      onBack: () => onAction("back"),
+      title: "Playback Controls",
+      accentColor: theme.sakura,
+      width: cardWidth,
+      maxRows: 8,
+      focused: isFocused,
+      enableFilter: false,
+      animations
+    }
+  ));
+}
+
+// src/tui/screens/SettingsScreen.tsx
+import fs9 from "node:fs";
+import path6 from "node:path";
+import { execSync } from "node:child_process";
+import React15, { useRef as useRef4, useState as useState11 } from "react";
+import { Box as Box15, Text as Text14, useInput as useInput8 } from "ink";
+var PLAYERS = ["auto", "mpv", "vlc"];
+var SKIP_MODES = ["off", "chapters", "auto"];
+var A4K_MODES = ["A", "B", "C", "A+A", "B+B", "C+A"];
+var PROVIDER_ITEMS = [
+  { key: "zokoanime", label: "ZokoAnime (Tier 1 - HLS)" },
+  { key: "justanime", label: "JustAnime (Tier 1 - HLS)" },
+  { key: "megaplay", label: "MegaPlay (Tier 1 - HLS)" },
+  { key: "anikoto", label: "AniKoto (Tier 1 - HLS)" },
+  { key: "shiro", label: "Shiro (Tier 1 - HLS)" },
+  { key: "shonen", label: "Shonen (Tier 1 - HLS/MP4)" },
+  { key: "allanime", label: "AllAnime (Tier 1 - HLS/MP4)" },
+  { key: "hianime", label: "HiAnime (Tier 1 - HLS)" },
+  { key: "kickassanime", label: "KickAssAnime (Tier 1 - HLS)" },
+  { key: "animeheaven", label: "AnimeHeaven (Tier 1 - MP4)" },
+  { key: "vidsrc", label: "VidSrc (Tier 2 - Embed)" }
+];
+function SettingsScreen({ layout, settings, isFocused, onUpdate, onBack }) {
+  const [selectedIndex, setSelectedIndex] = useState11(0);
+  const [downloading, setDownloading] = useState11(false);
+  const [downloadStatus, setDownloadStatus] = useState11("");
+  const rowRefs = useRef4([]);
+  const anime4kInstalled = isAnime4kInstalled();
+  const menuItems = [
+    { key: "player", label: "Video Player" },
+    { key: "skipMode", label: "AniSkip Mode" },
+    { key: "anime4k", label: "Anime4K Upscaling" },
+    { key: "anime4kMode", label: "Anime4K Mode" },
+    { key: "animations", label: "UI Animations" },
+    { key: "download", label: anime4kInstalled ? "Re-download Anime4K Shaders" : "Download Anime4K Shaders" },
+    ...PROVIDER_ITEMS.map((p) => ({ key: `prov_${p.key}`, provKey: p.key, label: p.label })),
+    { key: "back", label: "\u2190 Back" }
   ];
   const downloadAnime4k = async () => {
     setDownloading(true);
-    setDownloadStatus("Downloading Anime4K shaders...");
+    setDownloadStatus("Downloading Anime4K v4.0.1 shaders\u2026");
     try {
-      const targetDir = anime4kDir;
-      const version = "v4.0.1";
-      const url = `https://github.com/bloc97/Anime4K/releases/download/${version}/Anime4K_v4.0.zip`;
-      const zipPath = path3.join(targetDir, "Anime4K.zip");
-      setDownloadStatus("Downloading shaders...");
+      const url = "https://github.com/bloc97/Anime4K/releases/download/v4.0.1/Anime4K_v4.0.zip";
+      const zipPath = path6.join(anime4kDir, "Anime4K.zip");
       execSync(`curl -sL "${url}" -o "${zipPath}"`, { stdio: "pipe" });
-      setDownloadStatus("Extracting shaders...");
-      execSync(`cd "${targetDir}" && unzip -o Anime4K.zip && mv Anime4K_v4.0/* . 2>/dev/null || true`, { stdio: "pipe" });
-      execSync(`rm -f "${zipPath}" && rm -rf "${targetDir}/Anime4K_v4.0"`, { stdio: "pipe" });
-      setDownloadStatus("\u2713 Anime4K shaders installed successfully!");
+      execSync(`cd "${anime4kDir}" && unzip -o Anime4K.zip && mv Anime4K_v4.0/* . 2>/dev/null || true`, { stdio: "pipe" });
+      if (fs9.existsSync(zipPath)) fs9.unlinkSync(zipPath);
+      setDownloadStatus("\u2713 Anime4K shaders installed!");
       setTimeout(() => setDownloadStatus(""), 3e3);
     } catch (err) {
       setDownloadStatus(`\u2717 Download failed: ${err.message}`);
@@ -1518,2071 +4678,1339 @@ function SettingsScreen({ settings, onUpdate, onBack }) {
       setDownloading(false);
     }
   };
-  useInput((input, key) => {
-    if (key.escape || input === "b" && selectedIndex !== 0) {
-      onBack();
-      return;
-    }
-    if (input === "q") {
-      quitBus.emit("quit");
-    }
-    if (key.upArrow || input === "k") {
-      setSelectedIndex((i) => Math.max(0, i - 1));
-    } else if (key.downArrow || input === "j") {
-      setSelectedIndex((i) => Math.min(menuItems.length - 1, i + 1));
-    } else if (key.return || input === " ") {
-      const item = menuItems[selectedIndex];
-      if (item.key === "player") {
-        const currentIdx = players.indexOf(settings.player || "auto");
-        const nextIdx = (currentIdx + 1) % players.length;
-        onUpdate({ ...settings, player: players[nextIdx] });
-      } else if (item.key === "skipMode") {
-        const currentIdx = skipModes.indexOf(settings.skipMode || "off");
-        const nextIdx = (currentIdx + 1) % skipModes.length;
-        onUpdate({ ...settings, skipMode: skipModes[nextIdx] });
-      } else if (item.key === "anime4k") {
-        if (anime4kInstalled) {
-          onUpdate({ ...settings, anime4k: !settings.anime4k });
-        }
-      } else if (item.key === "anime4kMode") {
-        const currentIdx = modes.indexOf(settings.anime4kMode);
-        const nextIdx = (currentIdx + 1) % modes.length;
-        onUpdate({ ...settings, anime4kMode: modes[nextIdx] });
-      } else if (item.key === "download") {
-        if (!downloading) {
-          downloadAnime4k();
-        }
-      } else if (item.type === "provider-toggle" && item.provKey) {
-        const pKey = item.provKey;
-        const currentVal = settings.providers?.[pKey] ?? (defaultSettings.providers?.[pKey] ?? false);
-        const newProviders = { ...settings.providers || defaultSettings.providers || {}, [pKey]: !currentVal };
-        onUpdate({ ...settings, providers: newProviders });
-      } else if (item.key === "back") {
-        onBack();
-      }
-    } else if (key.leftArrow && menuItems[selectedIndex].key === "player") {
-      const currentIdx = players.indexOf(settings.player || "auto");
-      const prevIdx = currentIdx > 0 ? currentIdx - 1 : players.length - 1;
-      onUpdate({ ...settings, player: players[prevIdx] });
-    } else if (key.rightArrow && menuItems[selectedIndex].key === "player") {
-      const currentIdx = players.indexOf(settings.player || "auto");
-      const nextIdx = (currentIdx + 1) % players.length;
-      onUpdate({ ...settings, player: players[nextIdx] });
-    } else if (key.leftArrow && menuItems[selectedIndex].key === "skipMode") {
-      const currentIdx = skipModes.indexOf(settings.skipMode || "off");
-      const prevIdx = currentIdx > 0 ? currentIdx - 1 : skipModes.length - 1;
-      onUpdate({ ...settings, skipMode: skipModes[prevIdx] });
-    } else if (key.rightArrow && menuItems[selectedIndex].key === "skipMode") {
-      const currentIdx = skipModes.indexOf(settings.skipMode || "off");
-      const nextIdx = (currentIdx + 1) % skipModes.length;
-      onUpdate({ ...settings, skipMode: skipModes[nextIdx] });
-    } else if (key.leftArrow && menuItems[selectedIndex].key === "anime4kMode") {
-      const currentIdx = modes.indexOf(settings.anime4kMode);
-      const prevIdx = currentIdx > 0 ? currentIdx - 1 : modes.length - 1;
-      onUpdate({ ...settings, anime4kMode: modes[prevIdx] });
-    } else if (key.rightArrow && menuItems[selectedIndex].key === "anime4kMode") {
-      const currentIdx = modes.indexOf(settings.anime4kMode);
-      const nextIdx = (currentIdx + 1) % modes.length;
-      onUpdate({ ...settings, anime4kMode: modes[nextIdx] });
-    } else if ((key.leftArrow || key.rightArrow) && menuItems[selectedIndex]?.type === "provider-toggle") {
-      const item = menuItems[selectedIndex];
-      if (item.provKey) {
-        const pKey = item.provKey;
-        const currentVal = settings.providers?.[pKey] ?? (defaultSettings.providers?.[pKey] ?? false);
-        const newProviders = { ...settings.providers || defaultSettings.providers || {}, [pKey]: !currentVal };
-        onUpdate({ ...settings, providers: newProviders });
-      }
-    }
-  });
-  return /* @__PURE__ */ React.createElement(Box, { flexDirection: "column", width: Math.min(65, termSize.cols - 4) }, /* @__PURE__ */ React.createElement(Box, { borderStyle: "round", borderColor: theme.cyan, paddingX: 2, paddingY: 1, flexDirection: "column" }, /* @__PURE__ */ React.createElement(Text, { color: theme.cyan, bold: true }, "[\u2699] Settings"), /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray }, "\u2500".repeat(55)), /* @__PURE__ */ React.createElement(Text, null, " "), /* @__PURE__ */ React.createElement(Box, null, /* @__PURE__ */ React.createElement(Text, { color: selectedIndex === 0 ? theme.cyan : theme.lightGray }, selectedIndex === 0 ? "\u25B8 " : "  ", "Video Player:", " "), /* @__PURE__ */ React.createElement(Text, { color: selectedIndex === 0 ? theme.cyan : theme.lightGray }, "\u25C0 ", (settings.player || "auto").toUpperCase(), " \u25B6")), /* @__PURE__ */ React.createElement(Box, null, /* @__PURE__ */ React.createElement(Text, { color: selectedIndex === 1 ? theme.cyan : theme.lightGray }, selectedIndex === 1 ? "\u25B8 " : "  ", "AniSkip Mode:", " "), /* @__PURE__ */ React.createElement(Text, { color: selectedIndex === 1 ? theme.cyan : theme.lightGray }, "\u25C0 ", (settings.skipMode || "off").toUpperCase(), " \u25B6")), /* @__PURE__ */ React.createElement(Box, null, /* @__PURE__ */ React.createElement(Text, { color: selectedIndex === 2 ? theme.cyan : theme.lightGray }, selectedIndex === 2 ? "\u25B8 " : "  ", "Anime4K Upscaling:", " "), anime4kInstalled ? /* @__PURE__ */ React.createElement(Text, { color: settings.anime4k ? theme.green : theme.red }, settings.anime4k ? "[ON]" : "[OFF]") : /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray }, "[Not Installed]")), /* @__PURE__ */ React.createElement(Box, null, /* @__PURE__ */ React.createElement(Text, { color: selectedIndex === 3 ? theme.cyan : theme.lightGray }, selectedIndex === 3 ? "\u25B8 " : "  ", "Anime4K Mode:", " "), /* @__PURE__ */ React.createElement(Text, { color: selectedIndex === 3 ? theme.cyan : theme.lightGray }, "\u25C0 ", settings.anime4kMode, " \u25B6")), /* @__PURE__ */ React.createElement(Box, null, /* @__PURE__ */ React.createElement(Text, { color: selectedIndex === 4 ? theme.cyan : theme.lightGray }, selectedIndex === 4 ? "\u25B8 " : "  ", anime4kInstalled ? "\u21BB Re-download" : "\u2193 Download", " Anime4K Shaders")), /* @__PURE__ */ React.createElement(Text, null, " "), /* @__PURE__ */ React.createElement(Text, { color: theme.purple, bold: true }, "[\u26A1] Streaming Providers (Enter/Space to toggle):"), /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray }, "\u2500".repeat(55)), PROVIDER_ITEMS.map((p, pIdx) => {
-    const itemIdx = 5 + pIdx;
-    const isSelected = selectedIndex === itemIdx;
-    const isEnabled = settings.providers?.[p.key] ?? (defaultSettings.providers?.[p.key] ?? false);
-    return /* @__PURE__ */ React.createElement(Box, { key: p.key }, /* @__PURE__ */ React.createElement(Text, { color: isSelected ? theme.cyan : theme.lightGray }, isSelected ? "\u25B8 " : "  ", p.label, ":", " "), /* @__PURE__ */ React.createElement(Text, { color: isEnabled ? theme.green : theme.red, bold: true }, isEnabled ? "[ON]" : "[OFF]"));
-  }), /* @__PURE__ */ React.createElement(Text, null, " "), /* @__PURE__ */ React.createElement(Box, null, /* @__PURE__ */ React.createElement(Text, { color: selectedIndex === 5 + PROVIDER_ITEMS.length ? theme.cyan : theme.lightGray }, selectedIndex === 5 + PROVIDER_ITEMS.length ? "\u25B8 " : "  ", "\u2190 Back")), downloadStatus && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(Text, null, " "), /* @__PURE__ */ React.createElement(Text, { color: downloadStatus.startsWith("\u2713") ? theme.green : downloadStatus.startsWith("\u2717") ? theme.red : theme.cyan }, downloadStatus))), /* @__PURE__ */ React.createElement(Box, { marginTop: 1 }, /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray }, selectedIndex >= 5 && selectedIndex < 5 + PROVIDER_ITEMS.length ? "Press Enter or Space to toggle active streaming providers on/off" : anime4kInstalled ? "Anime4K shaders enhance video quality for older anime" : "Download shaders first to enable upscaling")), /* @__PURE__ */ React.createElement(Box, { marginTop: 1 }, /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray }, "Tier 1 (Direct Streams): HiAnime, Senshi, AllAnime, AniDB | Tier 2 (Embeds): VidSrc, AniPub, Owais")));
-}
-function AnimeDetailsView({
-  animeInfo,
-  history,
-  onWatch,
-  onDownload,
-  onPlayTrailer,
-  onToggleMyList,
-  isInList,
-  onBack,
-  termSize
-}) {
-  const isNarrow = termSize.cols < 70;
-  const [synopsisScroll, setSynopsisScroll] = useState(0);
-  const [focusArea, setFocusArea] = useState("actions");
-  const [selectedActionIndex, setSelectedActionIndex] = useState(0);
-  const histEntry = history.find((h) => h.id === animeInfo?.id);
-  const watchLabel = histEntry?.episode ? `\u25B6 Continue from Episode ${histEntry.episode}` : "\u25B6 Watch";
-  const actionItems = [
-    { value: "watch", label: watchLabel, icon: "[\u25B6]" },
-    { value: "mylist", label: isInList ? "\u2605 Remove from My List" : "\u2606 Add to My List", icon: isInList ? "[\u2605]" : "[\u2606]" },
-    { value: "download", label: "Download Episodes", icon: "[\u2B07]" }
-  ];
-  if (animeInfo?.trailer?.id || animeInfo?.trailer?.url) {
-    actionItems.push({ value: "trailer", label: "Play Trailer", icon: "[\u{1F3AC}]" });
-  }
-  actionItems.push({ value: "back", label: "Back", icon: "[\u21A9]" });
-  const scoreData = renderScore(animeInfo?.averageScore);
-  const formatStr = animeInfo?.format || "TV";
-  const isAiring = animeInfo?.status === "RELEASING" || Boolean(animeInfo?.nextAiringEpisode);
-  const statusStr = isAiring ? "Airing" : animeInfo?.status === "FINISHED" ? "Finished" : animeInfo?.status || "Unknown";
-  const seasonYearStr = `${animeInfo?.season ? animeInfo.season.charAt(0) + animeInfo.season.slice(1).toLowerCase() : ""} ${animeInfo?.year || ""}`.trim();
-  const studiosStr = animeInfo?.studios?.length ? animeInfo.studios.slice(0, 2).join(", ") : "";
-  const releasedCount = animeInfo?.episodes?.sub?.length || (animeInfo?.nextAiringEpisode ? animeInfo.nextAiringEpisode.episode - 1 : 0);
-  const totalCount = animeInfo?.stats?.episodes?.sub || animeInfo?.totalEpisodes || null;
-  const epFactsStr = isAiring ? `${releasedCount} released of ${totalCount || "?"}${animeInfo?.nextAiringEpisode ? ` (Ep ${animeInfo.nextAiringEpisode.episode} ${formatTimeUntilAiring(animeInfo.nextAiringEpisode.timeUntilAiring)})` : ""}` : `${releasedCount || totalCount || "?"} Episodes`;
-  const factsParts = [
-    formatStr,
-    statusStr,
-    seasonYearStr,
-    studiosStr ? `Studio: ${studiosStr}` : null,
-    epFactsStr
-  ].filter(Boolean);
-  const contentWidth = Math.min(120, termSize.cols - 2);
-  const artworkWidth = isNarrow ? Math.min(26, Math.max(16, termSize.cols - 6)) : 28;
-  const artworkHeight = isNarrow ? 8 : 13;
-  const artworkGap = isNarrow ? 0 : 3;
-  const infoWidth = isNarrow ? contentWidth : Math.max(30, contentWidth - artworkWidth - artworkGap);
-  const synopsisWidth = Math.max(20, infoWidth - 4);
-  const rawSynopsis = animeInfo?.synopsis || animeInfo?.description || "No synopsis available.";
-  const synopsisLines = wrapText(rawSynopsis, synopsisWidth);
-  const maxVisibleSynopsis = isNarrow ? 3 : 5;
-  const visibleSynopsisLines = synopsisLines.slice(synopsisScroll, synopsisScroll + maxVisibleSynopsis);
-  const handleActionSelect = (item) => {
-    if (item.value === "watch") onWatch();
-    else if (item.value === "download") onDownload();
-    else if (item.value === "trailer") onPlayTrailer();
-    else if (item.value === "mylist") onToggleMyList();
-    else if (item.value === "back") onBack();
+  const cycle = (arr, current, dir = 1) => {
+    const idx = arr.indexOf(current);
+    const next = (idx + dir + arr.length) % arr.length;
+    return arr[next];
   };
-  useInput((input, key) => {
-    if (key.escape || input === "b") {
+  const activateItem = (idx, dir = 1, allowAction = true) => {
+    const item = menuItems[idx];
+    if (!item) return;
+    if (item.key === "player") {
+      onUpdate({ ...settings, player: cycle(PLAYERS, settings.player, dir) });
+    } else if (item.key === "skipMode") {
+      onUpdate({ ...settings, skipMode: cycle(SKIP_MODES, settings.skipMode, dir) });
+    } else if (item.key === "anime4k" && anime4kInstalled) {
+      onUpdate({ ...settings, anime4k: !settings.anime4k });
+    } else if (item.key === "anime4kMode") {
+      onUpdate({ ...settings, anime4kMode: cycle(A4K_MODES, settings.anime4kMode, dir) });
+    } else if (item.key === "animations") {
+      onUpdate({ ...settings, animations: !settings.animations });
+    } else if (item.key === "download" && allowAction && !downloading) {
+      downloadAnime4k();
+    } else if ("provKey" in item && item.provKey) {
+      const pk = item.provKey;
+      const cur = settings.providers?.[pk] ?? true;
+      onUpdate({ ...settings, providers: { ...settings.providers, [pk]: !cur } });
+    } else if (item.key === "back" && allowAction) {
       onBack();
-      return;
     }
-    if (input === "q") {
-      quitBus.emit("quit");
-      return;
-    }
-    if (key.tab) {
-      setFocusArea((f) => f === "actions" ? "synopsis" : "actions");
-      return;
-    }
-    if (input && /^[1-9]$/.test(input)) {
-      const idx = parseInt(input, 10) - 1;
-      if (idx >= 0 && idx < actionItems.length) {
-        handleActionSelect(actionItems[idx]);
+  };
+  const width = Math.min(76, layout.contentWidth);
+  const maxVisible = Math.max(8, Math.min(menuItems.length, layout.paneHeight - 5));
+  const startIdx = Math.max(
+    0,
+    Math.min(selectedIndex - Math.floor(maxVisible / 2), Math.max(0, menuItems.length - maxVisible))
+  );
+  const visibleItems = menuItems.slice(startIdx, startIdx + maxVisible);
+  useMouse(
+    (ev) => {
+      if (!isFocused) return;
+      if (ev.type === "scrollUp") {
+        setSelectedIndex((i) => Math.max(0, i - 1));
         return;
       }
-    }
-    if (focusArea === "synopsis") {
-      if (key.upArrow || input === "k") {
-        setSynopsisScroll((s) => Math.max(0, s - 1));
-      } else if (key.downArrow || input === "j") {
-        setSynopsisScroll((s) => Math.min(Math.max(0, synopsisLines.length - maxVisibleSynopsis), s + 1));
+      if (ev.type === "scrollDown") {
+        setSelectedIndex((i) => Math.min(menuItems.length - 1, i + 1));
+        return;
       }
-    } else {
-      if (key.upArrow || input === "k") {
-        setSelectedActionIndex((i) => Math.max(0, i - 1));
-      } else if (key.downArrow || input === "j") {
-        setSelectedActionIndex((i) => Math.min(actionItems.length - 1, i + 1));
-      } else if (key.return) {
-        if (actionItems[selectedActionIndex]) {
-          handleActionSelect(actionItems[selectedActionIndex]);
+      if (ev.type === "press" && ev.button === "left") {
+        for (let vIdx = 0; vIdx < visibleItems.length; vIdx++) {
+          if (isPointInBounds(getNodeBounds(rowRefs.current[vIdx]), ev.col, ev.row)) {
+            const actualIdx = startIdx + vIdx;
+            setSelectedIndex(actualIdx);
+            activateItem(actualIdx, 1, true);
+            return;
+          }
         }
       }
-    }
-    if (input === "[" || key.pageUp) {
-      setSynopsisScroll((s) => Math.max(0, s - 2));
-    } else if (input === "]" || key.pageDown) {
-      setSynopsisScroll((s) => Math.min(Math.max(0, synopsisLines.length - maxVisibleSynopsis), s + 2));
-    }
-  });
-  return /* @__PURE__ */ React.createElement(Box, { flexDirection: "column", width: contentWidth }, /* @__PURE__ */ React.createElement(Box, { flexDirection: isNarrow ? "column" : "row", width: contentWidth }, /* @__PURE__ */ React.createElement(
-    Box,
-    {
-      flexDirection: "column",
-      marginRight: artworkGap,
-      marginBottom: isNarrow ? 1 : 0,
-      width: artworkWidth,
-      flexShrink: 0,
-      alignItems: "center"
     },
-    /* @__PURE__ */ React.createElement(
-      AnimeArtwork,
-      {
-        title: animeInfo?.name || "",
-        imageUrl: animeInfo?.poster,
-        width: artworkWidth,
-        height: artworkHeight
+    { isActive: isFocused }
+  );
+  useInput8(
+    (input, key) => {
+      if (!isFocused) return;
+      if (key.escape || input === "b") {
+        onBack();
+        return;
       }
-    )
-  ), /* @__PURE__ */ React.createElement(Box, { flexDirection: "column", width: infoWidth, flexShrink: 0 }, /* @__PURE__ */ React.createElement(Text, { bold: true, color: theme.pink, wrap: "wrap" }, animeInfo?.titles?.english || animeInfo?.name || "Untitled"), animeInfo?.titles?.romaji && animeInfo.titles.romaji !== animeInfo?.titles?.english && /* @__PURE__ */ React.createElement(Text, { color: theme.cyan, dimColor: true, wrap: "wrap" }, animeInfo.titles.romaji), animeInfo?.titles?.native && /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray, wrap: "wrap" }, animeInfo.titles.native), /* @__PURE__ */ React.createElement(Box, { marginTop: 1 }, /* @__PURE__ */ React.createElement(Text, { color: theme.yellow, bold: true, wrap: "wrap" }, factsParts.join(" \u2022 "))), /* @__PURE__ */ React.createElement(Box, { marginTop: 1 }, /* @__PURE__ */ React.createElement(Text, { color: theme.cyan }, "Score: "), /* @__PURE__ */ React.createElement(Text, { color: theme.yellow }, scoreData.glyphs, " "), /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray }, scoreData.bar, " "), /* @__PURE__ */ React.createElement(Text, { color: theme.white, bold: true }, scoreData.text)), /* @__PURE__ */ React.createElement(Box, { marginTop: 1 }, /* @__PURE__ */ React.createElement(Text, { color: theme.cyan }, "Genres: "), /* @__PURE__ */ React.createElement(Text, { color: theme.lightGray, wrap: "wrap" }, animeInfo?.genres?.length ? animeInfo.genres.join(" \u2022 ") : "N/A")), /* @__PURE__ */ React.createElement(
-    Box,
-    {
-      flexDirection: "column",
-      marginTop: 1,
-      borderStyle: "round",
-      borderColor: focusArea === "synopsis" ? theme.yellow : theme.dimGray,
-      paddingX: 1,
-      width: infoWidth
+      if (key.upArrow || input === "k") {
+        setSelectedIndex((i) => Math.max(0, i - 1));
+      } else if (key.downArrow || input === "j") {
+        setSelectedIndex((i) => Math.min(menuItems.length - 1, i + 1));
+      } else if (key.return || input === " " || key.leftArrow || key.rightArrow) {
+        activateItem(selectedIndex, key.leftArrow ? -1 : 1, key.return || input === " ");
+      }
     },
-    /* @__PURE__ */ React.createElement(Box, { justifyContent: "space-between" }, /* @__PURE__ */ React.createElement(Text, { bold: true, color: theme.purple }, "Synopsis"), /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray, dimColor: true }, focusArea === "synopsis" ? "\u2191\u2193 to scroll \u2502 Tab to actions" : "Tab or [/] to scroll")),
-    visibleSynopsisLines.map((line, idx) => /* @__PURE__ */ React.createElement(Text, { key: idx, color: theme.white }, line))
-  ), /* @__PURE__ */ React.createElement(
-    Box,
+    { isActive: isFocused }
+  );
+  const getSettingValue = (item) => {
+    if (item.key === "player") return /* @__PURE__ */ React15.createElement(Text14, { color: theme.sakura }, "\u25C0 ", settings.player.toUpperCase(), " \u25B6");
+    if (item.key === "skipMode") return /* @__PURE__ */ React15.createElement(Text14, { color: theme.sakura }, "\u25C0 ", settings.skipMode.toUpperCase(), " \u25B6");
+    if (item.key === "anime4k") {
+      return anime4kInstalled ? /* @__PURE__ */ React15.createElement(Text14, { color: settings.anime4k ? theme.mint : theme.crimson }, settings.anime4k ? "[ON]" : "[OFF]") : /* @__PURE__ */ React15.createElement(Text14, { color: theme.slate }, "[Not Installed]");
+    }
+    if (item.key === "anime4kMode") return /* @__PURE__ */ React15.createElement(Text14, { color: theme.sakura }, "\u25C0 ", settings.anime4kMode, " \u25B6");
+    if (item.key === "animations") {
+      return /* @__PURE__ */ React15.createElement(Text14, { color: settings.animations ? theme.mint : theme.crimson }, settings.animations ? "[ON]" : "[OFF]");
+    }
+    if (item.key === "download") return /* @__PURE__ */ React15.createElement(Text14, { color: theme.amber }, "[Click/Enter]");
+    if ("provKey" in item && item.provKey) {
+      const enabled = settings.providers?.[item.provKey] ?? true;
+      return /* @__PURE__ */ React15.createElement(Text14, { color: enabled ? theme.mint : theme.crimson }, enabled ? "[ON]" : "[OFF]");
+    }
+    return /* @__PURE__ */ React15.createElement(Text14, { color: theme.slate }, "[Esc]");
+  };
+  return /* @__PURE__ */ React15.createElement(Box15, { width: layout.contentWidth, flexDirection: "column", alignItems: "center" }, /* @__PURE__ */ React15.createElement(
+    GlowBox,
     {
-      marginTop: 1,
-      flexDirection: "column",
-      borderStyle: "round",
-      borderColor: focusArea === "actions" ? theme.cyan : theme.dimGray,
-      paddingX: 1,
-      width: infoWidth
+      width,
+      baseColor: "#06B6D4",
+      glowColor: "#F472B6",
+      animations: settings.animations,
+      paddingX: 2,
+      paddingY: 0
     },
-    /* @__PURE__ */ React.createElement(Box, { justifyContent: "space-between" }, /* @__PURE__ */ React.createElement(Text, { bold: true, color: theme.cyan }, "Actions"), /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray, dimColor: true }, focusArea === "actions" ? "\u2191\u2193 to select \u2502 Enter to confirm \u2502 Tab for synopsis" : "Tab to focus actions")),
-    actionItems.map((item, idx) => {
-      const isSelected = focusArea === "actions" && idx === selectedActionIndex;
-      return /* @__PURE__ */ React.createElement(Box, { key: item.value }, /* @__PURE__ */ React.createElement(Text, { color: isSelected ? theme.yellow : theme.dimGray }, isSelected ? "\u25B8 " : "  "), /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray }, idx + 1, ". "), /* @__PURE__ */ React.createElement(Text, { color: isSelected ? theme.white : theme.lightGray, bold: isSelected }, item.icon, " ", item.label));
-    })
-  ))));
+    /* @__PURE__ */ React15.createElement(Box15, { justifyContent: "space-between" }, /* @__PURE__ */ React15.createElement(Text14, { color: theme.cyan, bold: true }, GLYPHS.brand, " Settings (Click or \u25C0\u25B6 \xB7 auto-saved)"), /* @__PURE__ */ React15.createElement(Text14, { color: theme.slate }, selectedIndex + 1, "/", menuItems.length)),
+    /* @__PURE__ */ React15.createElement(Text14, { color: theme.slate }, "\u2500".repeat(Math.max(20, width - 6))),
+    visibleItems.map((item, vIdx) => {
+      const idx = startIdx + vIdx;
+      const active = idx === selectedIndex;
+      return /* @__PURE__ */ React15.createElement(
+        Box15,
+        {
+          key: item.key,
+          ref: (el) => {
+            rowRefs.current[vIdx] = el;
+          },
+          justifyContent: "space-between"
+        },
+        /* @__PURE__ */ React15.createElement(Text14, { color: active ? theme.cyan : theme.silver, bold: active }, active ? `${GLYPHS.cursor} ` : "  ", item.label),
+        /* @__PURE__ */ React15.createElement(Text14, null, getSettingValue(item))
+      );
+    }),
+    downloadStatus ? /* @__PURE__ */ React15.createElement(Box15, { marginTop: 1 }, /* @__PURE__ */ React15.createElement(Text14, { color: downloadStatus.startsWith("\u2713") ? theme.mint : downloadStatus.startsWith("\u2717") ? theme.crimson : theme.cyan }, downloadStatus)) : null
+  ));
 }
-var rawArgs = process.argv.slice(2);
-var initialQuery = rawArgs.join(" ").trim();
-function App() {
+
+// src/tui/screens/LibraryScreens.tsx
+import React16, { useState as useState12 } from "react";
+import { Box as Box16, Text as Text15, useInput as useInput9 } from "ink";
+import TextInput2 from "ink-text-input";
+function SplitListScreen({
+  layout,
+  title,
+  subtitle,
+  accentColor = theme.mint,
+  items,
+  isFocused,
+  showInspectorDrawer,
+  isInMyListFn,
+  onSelect,
+  onAction,
+  onBack,
+  emptyText
+}) {
+  const [highlighted, setHighlighted] = useState12(items[0]);
+  const leftWidth = layout.showInspector ? layout.leftPaneWidth : layout.contentWidth;
+  if (layout.mode === "compact" && showInspectorDrawer && highlighted) {
+    return /* @__PURE__ */ React16.createElement(Box16, { width: layout.contentWidth }, /* @__PURE__ */ React16.createElement(
+      InspectorPane,
+      {
+        item: highlighted,
+        layout,
+        inMyList: Boolean(highlighted.id && isInMyListFn(highlighted.id)),
+        onWatchItem: onSelect,
+        onToggleSave: onAction ? (it) => onAction("m", it) : void 0
+      }
+    ));
+  }
+  return /* @__PURE__ */ React16.createElement(Box16, { width: layout.contentWidth, flexDirection: "row", alignItems: "flex-start" }, /* @__PURE__ */ React16.createElement(Box16, { width: leftWidth, marginRight: layout.showInspector ? 2 : 0 }, /* @__PURE__ */ React16.createElement(
+    SelectableList,
+    {
+      items,
+      onSelect,
+      onHighlight: (item) => setHighlighted(item),
+      onAction,
+      onBack,
+      title,
+      subtitle,
+      accentColor,
+      width: leftWidth,
+      maxRows: Math.min(14, layout.listRows),
+      focused: isFocused,
+      emptyText
+    }
+  )), layout.showInspector ? /* @__PURE__ */ React16.createElement(
+    InspectorPane,
+    {
+      item: highlighted,
+      layout,
+      inMyList: Boolean(highlighted?.id && isInMyListFn(highlighted.id)),
+      historyBadge: highlighted?.badge,
+      onWatchItem: onSelect,
+      onToggleSave: onAction ? (it) => onAction("m", it) : void 0
+    }
+  ) : null);
+}
+function DownloadsScreen({ layout, queue, isFocused, onClearCompleted, onBack }) {
+  useInput9(
+    (input, key) => {
+      if (!isFocused) return;
+      if (key.escape || input === "b" || key.leftArrow) onBack();
+      else if (input === "c") onClearCompleted();
+    },
+    { isActive: isFocused }
+  );
+  const width = Math.min(82, layout.contentWidth);
+  return /* @__PURE__ */ React16.createElement(Box16, { width: layout.contentWidth, justifyContent: "center" }, /* @__PURE__ */ React16.createElement(Box16, { width, flexDirection: "column", borderStyle: "round", borderColor: theme.cyan, paddingX: 2, paddingY: 1 }, /* @__PURE__ */ React16.createElement(Box16, { justifyContent: "space-between" }, /* @__PURE__ */ React16.createElement(Text15, { color: theme.sakura, bold: true }, GLYPHS.download, " Downloads Queue (", queue.length, ")"), /* @__PURE__ */ React16.createElement(Box16, null, queue.length > 0 ? /* @__PURE__ */ React16.createElement(Box16, { marginRight: 1 }, /* @__PURE__ */ React16.createElement(PillButton, { label: "Clear", color: theme.amber, onClick: onClearCompleted, active: isFocused })) : null, /* @__PURE__ */ React16.createElement(PillButton, { label: "\u2190 Back", color: theme.silver, onClick: onBack, active: isFocused }))), /* @__PURE__ */ React16.createElement(Text15, { color: theme.slate }, "\u2500".repeat(Math.max(20, width - 6))), queue.length === 0 ? /* @__PURE__ */ React16.createElement(Text15, { color: theme.silver }, "Queue is empty. Press 'd' on any episode to download.") : queue.map((t, idx) => {
+    const pBar = "\u2588".repeat(Math.floor(t.progress / 5)) + "\u2591".repeat(20 - Math.floor(t.progress / 5));
+    const color = t.status === "downloading" ? theme.cyan : t.status === "completed" ? theme.mint : t.status === "error" ? theme.crimson : theme.silver;
+    const badge = t.status === "downloading" ? GLYPHS.download : t.status === "completed" ? GLYPHS.check : t.status === "error" ? GLYPHS.cross : GLYPHS.hollow;
+    return /* @__PURE__ */ React16.createElement(Box16, { key: `${t.id}-${idx}`, flexDirection: "column", marginBottom: 1 }, /* @__PURE__ */ React16.createElement(Text15, { color, bold: true }, badge, " ", t.animeTitle, " \xB7 Ep ", t.episodeNumber, " (", t.progress, "%)"), /* @__PURE__ */ React16.createElement(Text15, { color: theme.violet }, pBar, " ", /* @__PURE__ */ React16.createElement(Text15, { color: theme.silver }, t.message || "")));
+  })));
+}
+function ProfileScreen({
+  layout,
+  loggedIn,
+  username,
+  userPhotoUrl,
+  syncMessage,
+  isFocused,
+  onAction
+}) {
+  const items = loggedIn ? [
+    { value: "sync", label: "Sync Watch History with Cloud", icon: GLYPHS.bolt },
+    { value: "logout", label: "Logout", icon: GLYPHS.cross },
+    { value: "back", label: "Back", icon: GLYPHS.hollow }
+  ] : [
+    { value: "login", label: "Sign in with Browser (NyAnime OAuth)", icon: GLYPHS.bolt },
+    { value: "manual", label: "Sign in with Firebase UID Token", icon: GLYPHS.bullet },
+    { value: "back", label: "Back", icon: GLYPHS.hollow }
+  ];
+  return /* @__PURE__ */ React16.createElement(Box16, { width: layout.contentWidth, flexDirection: layout.mode === "compact" ? "column" : "row", justifyContent: "center" }, loggedIn ? /* @__PURE__ */ React16.createElement(Box16, { marginRight: layout.mode === "compact" ? 0 : 2, marginBottom: layout.mode === "compact" ? 1 : 0 }, userPhotoUrl ? /* @__PURE__ */ React16.createElement(AnimeArtwork, { title: "", imageUrl: userPhotoUrl, width: 18, height: 10 }) : /* @__PURE__ */ React16.createElement(Box16, { borderStyle: "round", borderColor: theme.violet, width: 18, height: 10, justifyContent: "center", alignItems: "center" }, /* @__PURE__ */ React16.createElement(Text15, { color: theme.violet, bold: true }, username.slice(0, 2).toUpperCase() || "NY"))) : null, /* @__PURE__ */ React16.createElement(Box16, { flexDirection: "column", width: Math.min(58, layout.contentWidth) }, /* @__PURE__ */ React16.createElement(Box16, { borderStyle: "round", borderColor: theme.violet, paddingX: 2, paddingY: 1, flexDirection: "column", marginBottom: 1 }, /* @__PURE__ */ React16.createElement(Text15, { color: theme.sakura, bold: true }, GLYPHS.brand, " ", loggedIn ? username : "Guest Session"), /* @__PURE__ */ React16.createElement(Text15, { color: theme.silver }, loggedIn ? `UID: ${getToken().slice(0, 12)}\u2026` : "Sign in to sync watch history with www.nyanime.qd.je"), syncMessage ? /* @__PURE__ */ React16.createElement(Text15, { color: theme.cyan }, syncMessage) : null), /* @__PURE__ */ React16.createElement(
+    SelectableList,
+    {
+      items,
+      onSelect: (item) => onAction(item.value),
+      onBack: () => onAction("back"),
+      title: "Account Actions",
+      accentColor: theme.violet,
+      width: Math.min(58, layout.contentWidth),
+      maxRows: 6,
+      focused: isFocused,
+      enableFilter: false
+    }
+  )));
+}
+function LoginWaitingScreen({ layout, port, isFocused, onCancel }) {
+  useInput9(
+    (input, key) => {
+      if (isFocused && (key.escape || input === "b")) onCancel();
+    },
+    { isActive: isFocused }
+  );
+  return /* @__PURE__ */ React16.createElement(Box16, { width: layout.contentWidth, justifyContent: "center" }, /* @__PURE__ */ React16.createElement(Box16, { width: Math.min(60, layout.contentWidth), borderStyle: "round", borderColor: theme.violet, paddingX: 2, paddingY: 1, flexDirection: "column" }, /* @__PURE__ */ React16.createElement(Text15, { color: theme.sakura, bold: true }, GLYPHS.brand, " Browser Authorization"), /* @__PURE__ */ React16.createElement(Text15, { color: theme.silver }, "1. Open http://localhost:", port, "/ in your browser"), /* @__PURE__ */ React16.createElement(Text15, { color: theme.silver }, "2. Sign in to authorize ny-cli"), /* @__PURE__ */ React16.createElement(Text15, { color: theme.silver }, "3. Return here \u2014 history sync starts automatically"), /* @__PURE__ */ React16.createElement(Text15, null, " "), /* @__PURE__ */ React16.createElement(Box16, { justifyContent: "space-between" }, /* @__PURE__ */ React16.createElement(Text15, { color: theme.cyan }, "Waiting for callback\u2026"), /* @__PURE__ */ React16.createElement(PillButton, { label: "\u2715 Cancel", color: theme.silver, onClick: onCancel, active: isFocused }))));
+}
+function ManualLoginScreen({ layout, isFocused, onSubmit, onCancel }) {
+  const [val, setVal] = useState12("");
+  useInput9(
+    (_input, key) => {
+      if (isFocused && key.escape) onCancel();
+    },
+    { isActive: isFocused }
+  );
+  return /* @__PURE__ */ React16.createElement(Box16, { width: layout.contentWidth, justifyContent: "center" }, /* @__PURE__ */ React16.createElement(Box16, { width: Math.min(60, layout.contentWidth), borderStyle: "round", borderColor: theme.violet, paddingX: 2, paddingY: 1, flexDirection: "column" }, /* @__PURE__ */ React16.createElement(Text15, { color: theme.sakura, bold: true }, GLYPHS.brand, " Enter Firebase UID"), /* @__PURE__ */ React16.createElement(Box16, { marginTop: 1 }, /* @__PURE__ */ React16.createElement(Text15, { color: theme.cyan }, "UID: "), /* @__PURE__ */ React16.createElement(
+    TextInput2,
+    {
+      value: val,
+      onChange: setVal,
+      onSubmit: (s) => {
+        if (s.trim()) onSubmit(s.trim());
+      },
+      placeholder: "Paste UID and press Enter\u2026"
+    }
+  )), /* @__PURE__ */ React16.createElement(Box16, { marginTop: 1, justifyContent: "flex-end" }, /* @__PURE__ */ React16.createElement(PillButton, { label: "\u2715 Cancel", color: theme.silver, onClick: onCancel, active: isFocused }))));
+}
+
+// src/tui/App.tsx
+var quitBus = new EventEmitter3();
+function getSectionTitle(screen, animeInfo) {
+  switch (screen) {
+    case "home":
+      return "Home";
+    case "search":
+      return "Search Anime";
+    case "browse-category":
+    case "browse-genre":
+    case "browse-season":
+    case "browse-results":
+      return "Browse & Discover";
+    case "anime-workspace":
+      return animeInfo ? getAnimeDisplayTitle(animeInfo) : "Anime Details";
+    case "continue":
+      return "Continue Watching";
+    case "mylist":
+      return "My List";
+    case "downloads":
+      return "Downloads";
+    case "profile":
+    case "login":
+    case "login-token":
+    case "login-waiting":
+      return "Profile & Cloud Sync";
+    case "settings":
+      return "Settings";
+    case "playing":
+      return "Now Playing";
+    case "auto-advance":
+      return "Continue Watching?";
+  }
+}
+function getFooterHints(screen, mode) {
+  const compactExtra = mode === "compact" ? " \xB7 i: art" : "";
+  switch (screen) {
+    case "home":
+      return mode === "medium" ? `Click/Enter: open \xB7 Space: next spotlight \xB7 /: search \xB7 ? help \xB7 q quit` : `Click/\u2191\u2193: navigate \xB7 Space: spotlight \xB7 w: watch \xB7 /: search${compactExtra} \xB7 ? help \xB7 q quit`;
+    case "search":
+      return `Click/Enter: search or open \xB7 /: edit \xB7 Esc/b: back \xB7 q quit`;
+    case "browse-results":
+      return `Click/Enter: open \xB7 n/p: page \xB7 s: sort \xB7 m: save${compactExtra} \xB7 Esc/b: back`;
+    case "anime-workspace":
+      return `Click/Enter: play \xB7 d: download \xB7 A: dl all \xB7 a: sub/dub \xB7 m: save \xB7 Esc/b: back`;
+    case "playing":
+      return `Click/Enter: control \xB7 Esc/b: back to episodes \xB7 q quit`;
+    case "downloads":
+      return `c: clear finished \xB7 Esc/b: back \xB7 q quit`;
+    case "settings":
+      return `Click/\u25C0\u25B6: change \xB7 Esc/b: back \xB7 q quit`;
+    default:
+      return `Click/Enter: select \xB7 Esc/b: back \xB7 ? help \xB7 q quit`;
+  }
+}
+function App({ version, initialQuery = "" }) {
   const { exit } = useApp();
-  const { stdout } = useStdout();
-  const [termSize, setTermSize] = useState({ cols: stdout.columns || 80, rows: stdout.rows || 24 });
-  useEffect(() => {
-    const onResize = () => setTermSize({ cols: stdout.columns || 80, rows: stdout.rows || 24 });
-    stdout.on("resize", onResize);
-    return () => {
-      stdout.off("resize", onResize);
+  const layout = useTerminalSize();
+  const [navStack, setNavStack] = useState13(() => [initialQuery ? "search" : "home"]);
+  const screen = navStack[navStack.length - 1] || "home";
+  const navigate = useCallback((next) => {
+    setNavStack((prev) => prev[prev.length - 1] === next ? prev : [...prev, next]);
+  }, []);
+  const replaceTop = useCallback((next) => {
+    setNavStack((prev) => [...prev.slice(0, -1), next]);
+  }, []);
+  const goBack = useCallback(() => {
+    setNavStack((prev) => {
+      if (prev.length > 1) return prev.slice(0, -1);
+      return prev[0] === "home" ? prev : ["home"];
+    });
+  }, []);
+  const switchTab = useCallback((tab) => {
+    const map = {
+      home: "home",
+      search: "search",
+      browse: "browse-category",
+      continue: "continue",
+      mylist: "mylist",
+      downloads: "downloads",
+      profile: "profile",
+      settings: "settings"
     };
-  }, [stdout]);
-  const [screen, setScreen] = useState(initialQuery ? "search" : "main-menu");
-  const [animes, setAnimes] = useState([]);
-  const [selectedAnime, setSelectedAnime] = useState(null);
-  const [animeInfo, setAnimeInfo] = useState(null);
-  const [audioType, setAudioType] = useState("sub");
-  const [episodes, setEpisodes] = useState([]);
-  const [autoAdvanceData, setAutoAdvanceData] = useState(null);
-  const [appSettings, setAppSettings] = useState(loadSettings());
-  const [history, setHistory] = useState(getHistory());
-  const [downloadQueue, setDownloadQueue] = useState([]);
-  const [status, setStatus] = useState({
-    message: "Welcome to NY-CLI!",
+    const next = map[tab];
+    if (tab === "home") {
+      setNavStack(["home"]);
+    } else {
+      setNavStack((prev) => prev[prev.length - 1] === next ? prev : [...prev, next]);
+    }
+  }, []);
+  const [settings, setSettings] = useState13(() => loadAppSettings());
+  const [history, setHistory] = useState13(() => getHistory());
+  const [myList, setMyList] = useState13(() => getMyList());
+  const [downloadQueue, setDownloadQueue] = useState13([]);
+  const [status, setStatus] = useState13({
+    message: "Youkoso! Ready to stream",
     type: "info",
     loading: false
   });
-  const [bannerPhase, setBannerPhase] = useState(0);
-  const [loggedIn, setLoggedIn] = useState(isLoggedIn());
-  const [username, setUsername] = useState(getUsername());
-  const [pendingUsername, setPendingUsername] = useState("");
-  const [syncMessage, setSyncMessage] = useState("");
-  const [autoPlayEpisode, setAutoPlayEpisode] = useState(null);
-  const [showWelcome, setShowWelcome] = useState(!initialQuery);
-  const [isExiting, setIsExiting] = useState(false);
-  const [userPhotoUrl, setUserPhotoUrl] = useState(null);
-  const [isDownloadMode, setIsDownloadMode] = useState(false);
-  const [browseCategory, setBrowseCategory] = useState("trending");
-  const [browseCategoryTitle, setBrowseCategoryTitle] = useState("Trending Now");
-  const [browseGenre, setBrowseGenre] = useState("Action");
-  const [browseSeason, setBrowseSeason] = useState("SPRING");
-  const [browseYear, setBrowseYear] = useState(2026);
-  const [browseSort, setBrowseSort] = useState("popularity");
-  const [browsePage, setBrowsePage] = useState(1);
-  const [browseHasNext, setBrowseHasNext] = useState(false);
-  const [browseSource, setBrowseSource] = useState("");
-  const [browseAnimes, setBrowseAnimes] = useState([]);
-  const [genresList, setGenresList] = useState([]);
-  const [browseReturnScreen, setBrowseReturnScreen] = useState("main-menu");
-  const [playingEpisode, setPlayingEpisode] = useState(null);
-  const [playingPaused, setPlayingPaused] = useState(false);
-  const [playingProviders, setPlayingProviders] = useState([]);
-  const [playingProviderIndex, setPlayingProviderIndex] = useState(0);
-  const [playingAttempts, setPlayingAttempts] = useState([]);
-  const activePlayerProcessRef = useRef(null);
-  const stopActivePlayer = useCallback(() => {
-    if (activePlayerProcessRef.current) {
-      const p = activePlayerProcessRef.current;
-      activePlayerProcessRef.current = null;
-      try {
-        if (os2.platform() === "win32" && p.pid) {
-          spawnSync("taskkill", ["/PID", String(p.pid), "/T", "/F"], { stdio: "ignore" });
-        } else if (p.pid) {
-          process.kill(p.pid, "SIGKILL");
-        }
-      } catch {
-      }
+  const [trendingFeed, setTrendingFeed] = useState13([]);
+  const [loadingFeed, setLoadingFeed] = useState13(true);
+  const [searchResults, setSearchResults] = useState13([]);
+  const [searching, setSearching] = useState13(false);
+  const [searchError, setSearchError] = useState13("");
+  const [browseCategory, setBrowseCategory] = useState13("trending");
+  const [browseCategoryTitle, setBrowseCategoryTitle] = useState13("Trending Now");
+  const [browseGenre, setBrowseGenre] = useState13("Action");
+  const [browseSeason, setBrowseSeason] = useState13("SPRING");
+  const [browseYear, setBrowseYear] = useState13(2026);
+  const [browseSort, setBrowseSort] = useState13("popularity");
+  const [browsePage, setBrowsePage] = useState13(1);
+  const [browseSource, setBrowseSource] = useState13("");
+  const [browseAnimes, setBrowseAnimes] = useState13([]);
+  const [genresList, setGenresList] = useState13([]);
+  const [selectedAnime, setSelectedAnime] = useState13(null);
+  const [animeInfo, setAnimeInfo] = useState13(null);
+  const [audioType, setAudioType] = useState13("sub");
+  const [autoAdvanceData, setAutoAdvanceData] = useState13(null);
+  const [playingEp, setPlayingEp] = useState13(1);
+  const [playingPaused, setPlayingPaused] = useState13(false);
+  const [playingProviders, setPlayingProviders] = useState13([]);
+  const [playingProviderIndex, setPlayingProviderIndex] = useState13(0);
+  const [playingAttempts, setPlayingAttempts] = useState13([]);
+  const playerProcRef = useRef5(null);
+  const [loggedIn, setLoggedIn] = useState13(() => isLoggedIn());
+  const [username, setUsername] = useState13(() => getUsername());
+  const [userPhotoUrl, setUserPhotoUrl] = useState13(null);
+  const [syncMessage, setSyncMessage] = useState13("");
+  const [oauthPort, setOauthPort] = useState13(8080);
+  const stopLoginServerRef = useRef5(null);
+  const [showPalette, setShowPalette] = useState13(false);
+  const [showHelp, setShowHelp] = useState13(false);
+  const [showInspectorDrawer, setShowInspectorDrawer] = useState13(false);
+  const [isTyping, setIsTyping] = useState13(false);
+  const [isExiting, setIsExiting] = useState13(false);
+  const handleCleanExit = useCallback(() => {
+    stopLoginServerRef.current?.();
+    stopChildProcess(playerProcRef.current);
+    setIsExiting(true);
+  }, []);
+  useEffect9(() => {
+    if (process.stdout.isTTY && process.stdin.isTTY) {
+      process.stdout.write("\x1B[?1000h\x1B[?1006h");
     }
   }, []);
-  const isWebTorrentAvailable = useCallback(() => {
-    try {
-      const bin = os2.platform() === "win32" ? "webtorrent.cmd" : "webtorrent";
-      const res = spawnSync(bin, ["--version"], { stdio: "ignore" });
-      return res.status === 0;
-    } catch {
-      return false;
-    }
-  }, []);
-  const togglePause = () => {
-    if (!activePlayerProcessRef.current?.pid) return;
-    if (os2.platform() === "win32") return;
-    const cmd = resolvePlayerCommand(appSettings);
-    if (cmd === "vlc") {
-      setStatus({ message: "Pause via hotkey is mpv-only (VLC uses its own controls)", type: "info", loading: false });
-      return;
-    }
-    try {
-      process.kill(activePlayerProcessRef.current.pid, playingPaused ? "SIGCONT" : "SIGSTOP");
-      setPlayingPaused(!playingPaused);
-    } catch {
-    }
-  };
-  const tryNextCandidate = (currentIndex, providerList, resolveAttempts, reason, playContext) => {
-    const nextIndex = currentIndex + 1;
-    if (nextIndex < providerList.length) {
-      const nextProvider = providerList[nextIndex];
-      setPlayingProviderIndex(nextIndex);
-      setStatus({
-        message: `${providerList[currentIndex]?.name || "Candidate"} failed (${reason}). Trying ${nextProvider.name}...`,
-        type: "warning",
-        loading: true
-      });
-      playProvider(nextProvider, nextIndex, providerList, resolveAttempts, playContext);
-    } else {
-      const attemptSummary = resolveAttempts?.length ? resolveAttempts.map((a) => `${a.provider}: ${a.error || (a.success ? "ok" : "failed")}`).join("; ") : reason;
-      setStatus({
-        message: `All candidates failed. Attempts: ${attemptSummary}`,
-        type: "error",
-        loading: false
-      });
-    }
-  };
-  const playProvider = async (provider, providerIndex = 0, providerList = playingProviders, resolveAttempts = playingAttempts, playContext) => {
-    const cmd = resolvePlayerCommand(appSettings);
-    if (provider.type === "torrent") {
-      if (!isWebTorrentAvailable()) {
-        setStatus({
-          message: 'WebTorrent CLI is not installed. Run "npm install -g webtorrent-cli" to enable torrent streaming.',
-          type: "error",
-          loading: false
-        });
-        return;
-      }
-      stopActivePlayer();
-      setStatus({ message: `Starting ${provider.name}...`, type: "success", loading: false });
-      const wtCmd = os2.platform() === "win32" ? "webtorrent.cmd" : "webtorrent";
-      const playerFlag = cmd === "vlc" ? "--vlc" : "--mpv";
-      const torrentTarget = provider.magnet || provider.url;
-      const proc = spawn(wtCmd, [torrentTarget, playerFlag], {
-        stdio: "ignore",
-        detached: true,
-        shell: false
-      });
-      activePlayerProcessRef.current = proc;
-      proc.on("error", (err) => {
-        setStatus({ message: `Failed to launch webtorrent: ${err.message}`, type: "error", loading: false });
-      });
-      proc.unref();
-    } else if (provider.type === "embed") {
-      setStatus({ message: `Opening ${provider.name} in browser...`, type: "info", loading: false });
-      try {
-        const platform = process.platform;
-        let bCmd = "xdg-open";
-        let bArgs = [provider.url];
-        if (platform === "darwin") {
-          bCmd = "open";
-        } else if (platform === "win32") {
-          bCmd = "cmd";
-          bArgs = ["/c", "start", "", provider.url];
-        }
-        const bChild = spawn(bCmd, bArgs, { stdio: "ignore", detached: true });
-        bChild.on("error", (err) => {
-          setStatus({ message: `Failed to open browser: ${err.message}`, type: "error", loading: false });
-        });
-        bChild.unref();
-      } catch (err) {
-        setStatus({ message: `Failed to open browser: ${err.message}`, type: "error", loading: false });
-      }
-    } else {
-      setStatus({ message: `Starting ${provider.name} in ${cmd.toUpperCase()}...`, type: "success", loading: false });
-      const epNo = playContext?.epNo ?? playingEpisode?.number ?? 1;
-      const malId = playContext?.malId ?? (animeInfo?.malId || void 0);
-      const animeTitle = playContext?.animeTitle || selectedAnime?.label || animeInfo?.name || animeInfo?.titles?.english || "Anime";
-      const streamMode = playContext?.mode || (audioType === "dub" ? "dub" : "sub");
-      const playerTitle = `${animeTitle}, Episode ${epNo}`;
-      let skipArgs = [];
-      if (cmd === "mpv" && appSettings.skipMode && appSettings.skipMode !== "off" && malId) {
-        try {
-          skipArgs = await getMpvSkipArgs(malId, epNo, appSettings.skipMode);
-        } catch {
-        }
-      }
-      const args = buildPlayerArgs(cmd, provider.url, provider.headers, playerTitle, provider.subtitle, {
-        audioType: streamMode,
-        skipArgs
-      });
-      stopActivePlayer();
-      const proc = spawn(cmd, args, { stdio: "ignore" });
-      activePlayerProcessRef.current = proc;
-      let fiveSecPassed = false;
-      const timer = setTimeout(() => {
-        fiveSecPassed = true;
-      }, 5e3);
-      proc.on("error", (err) => {
-        clearTimeout(timer);
-        tryNextCandidate(providerIndex, providerList, resolveAttempts, `Launch error: ${err.message}`, playContext);
-      });
-      proc.on("exit", (code) => {
-        clearTimeout(timer);
-        if (!fiveSecPassed && code !== 0 && code !== null) {
-          tryNextCandidate(providerIndex, providerList, resolveAttempts, `Player exited with code ${code}`, playContext);
-        }
-      });
-      proc.unref();
-    }
-  };
-  useEffect(() => {
-    const onQuitRequested = () => setIsExiting(true);
-    quitBus.on("quit", onQuitRequested);
+  useEffect9(() => {
+    const onQuit = () => handleCleanExit();
+    quitBus.on("quit", onQuit);
     return () => {
-      quitBus.off("quit", onQuitRequested);
+      quitBus.off("quit", onQuit);
+    };
+  }, [handleCleanExit]);
+  useEffect9(() => {
+    let active = true;
+    fetchHomeFeed().then((feed) => {
+      if (!active) return;
+      const merged = [...feed.trending, ...feed.spotlight, ...feed.popular];
+      const seen = /* @__PURE__ */ new Set();
+      const unique = merged.filter((a) => {
+        if (!a?.id || seen.has(a.id)) return false;
+        seen.add(a.id);
+        return true;
+      });
+      setTrendingFeed(unique);
+      setLoadingFeed(false);
+    }).catch(() => {
+      if (active) setLoadingFeed(false);
+    });
+    return () => {
+      active = false;
     };
   }, []);
-  useEffect(() => {
-    if (isExiting) return;
-    const timer = setInterval(() => {
-      setBannerPhase((p) => (p + 1) % 50);
-    }, 120);
-    return () => clearInterval(timer);
-  }, [isExiting]);
-  useEffect(() => {
-    if (initialQuery) {
-      handleSearch(initialQuery);
-    }
-  }, []);
-  useEffect(() => {
+  useEffect9(() => {
+    if (!loggedIn) return;
+    let active = true;
+    mergeCloudHistory2().then((res) => {
+      if (!active) return;
+      setSyncMessage(res.message);
+      setHistory(getHistory());
+    }).catch(() => {
+    });
+    return () => {
+      active = false;
+    };
+  }, [loggedIn]);
+  useEffect9(() => {
     if (screen === "profile" && loggedIn && !userPhotoUrl) {
       const token = getToken();
       if (token) {
-        verifyFirebaseUser(token).then((result) => {
-          if (result.photoUrl) {
-            setUserPhotoUrl(result.photoUrl);
-          }
+        verifyFirebaseUser2(token).then((res) => {
+          if (res.photoUrl) setUserPhotoUrl(res.photoUrl);
         }).catch(() => {
         });
       }
     }
   }, [screen, loggedIn, userPhotoUrl]);
-  const loggedInMenuItems = [
-    { value: "profile", label: "Profile", icon: "[P]" },
-    { value: "continue", label: "Continue Watching", icon: "[>]" },
-    { value: "search", label: "Search", icon: "[S]" },
-    { value: "browse", label: "Browse", icon: "[B]" },
-    { value: "downloads", label: downloadQueue.length > 0 ? `Downloads (${downloadQueue.length})` : "Downloads", icon: "[\u{1F4E5}]" },
-    { value: "random", label: "Random Anime", icon: "[\u{1F3B2}]" },
-    { value: "settings", label: "Settings", icon: "[\u2699]" },
-    { value: "help", label: "Help", icon: "[?]" },
-    { value: "exit", label: "Exit", icon: "[X]" }
-  ];
-  const loggedOutMenuItems = [
-    { value: "search", label: "Search", icon: "[S]" },
-    { value: "browse", label: "Browse", icon: "[B]" },
-    { value: "downloads", label: downloadQueue.length > 0 ? `Downloads (${downloadQueue.length})` : "Downloads", icon: "[\u{1F4E5}]" },
-    { value: "random", label: "Random Anime", icon: "[\u{1F3B2}]" },
-    { value: "settings", label: "Settings", icon: "[\u2699]" },
-    { value: "login", label: "Login", icon: "[L]" },
-    { value: "help", label: "Help", icon: "[?]" },
-    { value: "exit", label: "Exit", icon: "[X]" }
-  ];
-  const handleMenuSelect = useCallback((item) => {
-    const action = item.value;
-    if (action === "exit") {
-      setIsExiting(true);
-    } else if (action === "search") {
-      setScreen("search");
-      setStatus({ message: "Enter anime name to search", type: "info", loading: false });
-    } else if (action === "browse") {
-      setScreen("browse-category");
-      setStatus({ message: "Browse anime categories", type: "info", loading: false });
-    } else if (action === "downloads") {
-      setScreen("downloading");
-      setStatus({ message: "Downloads Queue", type: "info", loading: false });
-    } else if (action === "random") {
-      handleRandomAnime();
-    } else if (action === "continue") {
-      handleContinue();
-    } else if (action === "login") {
-      handleStartLogin();
-    } else if (action === "profile") {
-      setScreen("login-token");
-    } else if (screen === "login-token" || screen === "login-waiting") {
-      setScreen("main-menu");
-    } else if (action === "settings") {
-      setScreen("settings");
-    } else if (action === "help") {
-      setScreen("help");
-    }
-  }, [downloadQueue.length, screen]);
+  useEffect9(() => {
+    setIsTyping(false);
+  }, [screen]);
   const handleSearch = useCallback(async (query) => {
-    setStatus({ message: `Searching "${query}"...`, type: "info", loading: true });
+    setSearching(true);
+    setSearchError("");
+    setSearchResults([]);
+    setStatus({ message: `Searching "${query}"\u2026`, type: "info", loading: true });
     try {
-      const data = await getJson(`/api/aniwatch?action=search&q=${encodeURIComponent(query)}&page=1`);
-      const results = (data?.animes || []).slice(0, 20);
-      if (!results.length) {
-        setStatus({ message: "No anime found. Try different keywords.", type: "warning", loading: false });
-        return;
+      const results = await searchAnime(query, 1);
+      setSearchResults(results.slice(0, 25));
+      setSearching(false);
+      if (results.length === 0) {
+        setStatus({ message: `No anime found for "${query}"`, type: "warning", loading: false });
+      } else {
+        setStatus({ message: `Found ${results.length} anime for "${query}"`, type: "success", loading: false });
       }
-      setAnimes(results);
-      setScreen("anime-select");
-      setStatus({ message: `Found ${results.length} anime`, type: "success", loading: false });
     } catch (err) {
+      setSearching(false);
+      setSearchError(err?.message || "Search request failed");
       setStatus({ message: `Search failed: ${err.message}`, type: "error", loading: false });
     }
   }, []);
+  useEffect9(() => {
+    if (initialQuery) handleSearch(initialQuery);
+  }, [initialQuery, handleSearch]);
+  const openAnimeWorkspace = useCallback(async (item, preferredAudio) => {
+    if (!item.id) return;
+    setStatus({ message: `Loading "${item.label}"\u2026`, type: "info", loading: true });
+    try {
+      const data = await fetchAnimeInfo(item.id);
+      const subEps = data?.episodes?.sub || [];
+      const dubEps = data?.episodes?.dub || [];
+      const hist = getHistory().find((h) => h.id === item.id);
+      const mode = preferredAudio || hist?.category || (subEps.length > 0 ? "sub" : dubEps.length > 0 ? "dub" : "sub");
+      setSelectedAnime(item);
+      setAnimeInfo(data);
+      setAudioType(mode);
+      setShowInspectorDrawer(false);
+      navigate("anime-workspace");
+      setStatus({ message: `${getAnimeDisplayTitle(data)} loaded`, type: "success", loading: false });
+    } catch (err) {
+      setStatus({ message: `Failed to load anime: ${err.message}`, type: "error", loading: false });
+    }
+  }, [navigate]);
+  const playEpisode = useCallback(
+    async (ep, overrideInfo, overrideMode) => {
+      const info = overrideInfo ?? animeInfo;
+      const mode = overrideMode ?? audioType;
+      const title = getAnimeDisplayTitle(info) || selectedAnime?.label || "Anime";
+      setStatus({ message: `Resolving streams for ${title} Ep ${ep.number}\u2026`, type: "info", loading: true });
+      try {
+        const { providers, attempts, malId } = await resolveEpisodeProviders({
+          animeInfo: info,
+          animeTitle: title,
+          epNo: ep.number,
+          episodeId: ep.episodeId || ep.id,
+          mode,
+          settings,
+          onStatus: (msg) => setStatus({ message: msg, type: "info", loading: true })
+        });
+        if (providers.length === 0) {
+          const summary = attempts.length ? attempts.map((a) => `${a.provider}: ${a.error || "failed"}`).join("; ") : "no playable sources";
+          setStatus({ message: `No stream found (${summary})`, type: "error", loading: false });
+          return;
+        }
+        stopChildProcess(playerProcRef.current);
+        setPlayingProviders(providers);
+        setPlayingProviderIndex(0);
+        setPlayingAttempts(attempts);
+        setPlayingEp(ep.number);
+        setPlayingPaused(false);
+        navigate("playing");
+        await launchProviderPlayback({
+          provider: providers[0],
+          providerIndex: 0,
+          providerList: providers,
+          attempts,
+          settings,
+          epNo: ep.number,
+          malId,
+          animeTitle: title,
+          mode,
+          onProcess: (p) => {
+            playerProcRef.current = p;
+          },
+          onProviderSwitch: (idx) => setPlayingProviderIndex(idx),
+          onStatus: (msg, type, loading = false) => setStatus({ message: msg, type, loading })
+        });
+        const totalEps = info?.episodes?.[mode]?.length || info?.totalEpisodes || 0;
+        if (info?.id) {
+          const histEntry = {
+            id: info.id,
+            title,
+            episode: ep.number,
+            timestamp: Date.now(),
+            category: mode,
+            totalEpisodes: totalEps,
+            anilistId: info.anilistId ? Number(info.anilistId) || void 0 : void 0,
+            malId: info.malId || malId || void 0
+          };
+          saveToHistory(histEntry);
+          setHistory(getHistory());
+          if (isLoggedIn()) {
+            void syncToCloud2(histEntry).then((ok) => {
+              if (ok) setSyncMessage("Synced to cloud");
+            });
+          }
+        }
+      } catch (err) {
+        setStatus({ message: `Playback error: ${err.message}`, type: "error", loading: false });
+      }
+    },
+    [animeInfo, audioType, selectedAnime, settings, navigate]
+  );
+  const handleResumeHistory = useCallback(async (entry) => {
+    setStatus({ message: `Loading "${entry.title}"\u2026`, type: "info", loading: true });
+    try {
+      const info = await fetchAnimeInfo(entry.id);
+      setSelectedAnime({ id: entry.id, label: entry.title, imageUrl: info.poster });
+      setAnimeInfo(info);
+      setAudioType(entry.category || "sub");
+      const eps = info.episodes?.[entry.category || "sub"] || info.episodes?.sub || [];
+      const prog = getWatchProgress(entry.id, entry.episode);
+      const pct = prog ? getWatchPercentage(prog.watchTime, prog.duration) : 0;
+      if (pct >= 90 && entry.episode < eps.length) {
+        setAutoAdvanceData({ currentEp: entry.episode, nextEp: entry.episode + 1, pct });
+        navigate("auto-advance");
+        setStatus({ message: `Episode ${entry.episode} is ${pct}% watched`, type: "info", loading: false });
+      } else {
+        navigate("anime-workspace");
+        setStatus({ message: `Resuming ${entry.title} (Ep ${entry.episode})`, type: "success", loading: false });
+      }
+    } catch (err) {
+      setStatus({ message: `Failed to load history item: ${err.message}`, type: "error", loading: false });
+    }
+  }, [navigate]);
   const handleRandomAnime = useCallback(async () => {
-    setStatus({ message: "Finding random anime...", type: "info", loading: true });
+    setStatus({ message: "Rolling random anime\u2026", type: "info", loading: true });
     try {
       const data = await getJson("/api/aniwatch?action=random");
-      const randomAnime = data?.randomAnime;
-      if (!randomAnime) {
+      const pick = data?.randomAnime;
+      if (!pick) {
         setStatus({ message: "Could not find random anime", type: "warning", loading: false });
         return;
       }
-      setStatus({ message: `Playing ${randomAnime.name}...`, type: "info", loading: true });
-      const info = await getJson(`/api/aniwatch?action=info&id=${encodeURIComponent(randomAnime.id)}`);
-      const eps = info?.episodes?.sub || info?.episodes?.dub || [];
-      if (eps.length === 0) {
-        setStatus({ message: "No episodes found", type: "warning", loading: false });
-        return;
-      }
-      setSelectedAnime({
-        id: randomAnime.id,
-        value: randomAnime.id,
-        label: randomAnime.name,
-        poster: randomAnime.poster
-      });
-      setAnimeInfo(info);
-      setAudioType(info?.episodes?.sub?.length ? "sub" : "dub");
-      setEpisodes(eps);
-      const firstEp = eps[0];
-      setAutoPlayEpisode({ episodeId: firstEp.episodeId, number: 1 });
-      setScreen("episode-select");
-      setStatus({ message: `Starting ${randomAnime.name} Episode 1...`, type: "success", loading: true });
+      await openAnimeWorkspace({ id: pick.id, label: pick.name, imageUrl: pick.poster });
     } catch (err) {
-      setStatus({ message: `Failed: ${err.message}`, type: "error", loading: false });
+      setStatus({ message: `Random failed: ${err.message}`, type: "error", loading: false });
     }
-  }, []);
-  const handleContinue = useCallback(() => {
-    const hist = getHistory();
-    setHistory(hist);
-    if (hist.length === 0) {
-      setStatus({ message: "No watch history yet", type: "info", loading: false });
-      return;
-    }
-    setScreen("continue");
-    setStatus({ message: `${hist.length} anime in history`, type: "success", loading: false });
-  }, []);
-  const handleStartLogin = useCallback(() => {
-    setStatus({ message: "Opening browser for login...", type: "info", loading: true });
-    setScreen("login-waiting");
-    const loginState = crypto.randomBytes(16).toString("hex");
-    let server = null;
-    let timeoutId = null;
-    const cleanupServer = () => {
-      if (timeoutId) {
-        clearTimeout(timeoutId);
-        timeoutId = null;
-      }
-      if (server) {
-        try {
-          server.close();
-        } catch {
-        }
-        server = null;
-      }
-    };
-    const loginHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>NyAnime CLI Login</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/ui/6.1.0/firebase-ui-auth.js"></script>
-  <link rel="stylesheet" href="https://www.gstatic.com/firebasejs/ui/6.1.0/firebase-ui-auth.css"/>
-  <style>
-    body { background: #1a1b26; color: #a9b1d6; font-family: system-ui, -apple-system, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 1rem; box-sizing: border-box; }
-    .box { background: #24283b; padding: 2.5rem 2rem; border-radius: 16px; max-width: 440px; width: 100%; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5); border: 1px solid rgba(187,154,247,0.2); }
-    h1 { color: #bb9af7; margin: 0 0 0.5rem 0; font-size: 1.8rem; letter-spacing: -0.5px; }
-    p { color: #a9b1d6; margin-bottom: 1.5rem; font-size: 0.95rem; line-height: 1.4; }
-    .ok { display: none; color: #9ece6a; font-weight: bold; margin-top: 1.5rem; font-size: 1.1rem; }
-    #loader { color: #7aa2f7; margin-top: 1rem; }
-  </style>
-</head>
-<body>
-  <div class="box">
-    <h1>NyAnime CLI</h1>
-    <p>Sign in to authorize Ny-CLI and sync your watch history.</p>
-    <div id="ui"></div>
-    <div id="loader">Loading sign-in...</div>
-    <div id="ok" class="ok">\u2713 Successfully authorized! You may return to your terminal.</div>
-  </div>
-  <script>
-    firebase.initializeApp({
-      apiKey: "AIzaSyAfwO_c-_BbkiI0NcipTvGIya_R1EYyyTI",
-      authDomain: "nyanime-tech.firebaseapp.com",
-      projectId: "nyanime-tech",
-      storageBucket: "nyanime-tech.firebasestorage.app",
-      messagingSenderId: "677407184955",
-      appId: "1:677407184955:web:b3cc5095e838c9017e241e"
-    });
-    const auth = firebase.auth();
-    let sent = false;
-    function notify(u) {
-      if (sent) return;
-      sent = true;
-      document.getElementById('ui').style.display = 'none';
-      document.getElementById('loader').style.display = 'none';
-      document.getElementById('ok').style.display = 'block';
-      u.getIdToken().then(idToken => {
-        const payload = JSON.stringify({
-          token: u.uid,
-          idToken: idToken,
-          refreshToken: u.refreshToken,
-          username: u.displayName || u.email || 'AnimeFan',
-          state: ${JSON.stringify(loginState)}
-        });
-        fetch('/callback', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: payload
-        }).catch(() => {
-          fetch('http://localhost:8080/callback', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: payload
-          }).catch(console.error);
-        });
-      });
-    }
-    auth.onAuthStateChanged(u => {
-      if (u) {
-        notify(u);
-      } else {
-        document.getElementById('loader').style.display = 'none';
-        new firebaseui.auth.AuthUI(auth).start('#ui', {
-          callbacks: {
-            signInSuccessWithAuthResult: function(r) {
-              notify(r.user);
-              return false;
-            }
-          },
-          signInFlow: 'popup',
-          signInOptions: [
-            firebase.auth.EmailAuthProvider.PROVIDER_ID,
-            firebase.auth.GoogleAuthProvider.PROVIDER_ID
-          ]
-        });
-      }
-    });
-  </script>
-</body>
-</html>`;
-    server = http.createServer((req, res) => {
-      res.setHeader("Access-Control-Allow-Origin", "*");
-      res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS, POST");
-      res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-      if (req.method === "OPTIONS") {
-        res.writeHead(204);
-        res.end();
-        return;
-      }
-      const reqUrl = req.url || "/";
-      const urlPath = reqUrl.split("?")[0];
-      if (req.method === "GET" && (urlPath === "/" || urlPath === "/cli-login" || urlPath === "/api/auth/login")) {
-        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-        res.end(loginHtml);
-        return;
-      }
-      if (req.method === "POST" && (urlPath === "/callback" || urlPath === "/api/auth/callback")) {
-        setStatus({ message: "Received callback connection...", type: "info", loading: true });
-        let body = "";
-        req.on("data", (chunk) => body += chunk.toString());
-        req.on("end", () => {
-          try {
-            const data = JSON.parse(body);
-            if (data.token && data.username && (!loginState || !data.state || data.state === loginState)) {
-              setStatus({ message: "Callback verified, logging in...", type: "info", loading: true });
-              setPendingUsername(data.username);
-              handleLoginToken(data.token, data.username, data.idToken, data.refreshToken);
-              res.writeHead(200, { "Content-Type": "application/json" });
-              res.end(JSON.stringify({ success: true }));
-              cleanupServer();
-              return;
-            } else {
-              res.writeHead(400, { "Content-Type": "application/json" });
-              res.end(JSON.stringify({ error: "invalid_token_or_state" }));
-            }
-          } catch (e) {
-            res.writeHead(400, { "Content-Type": "application/json" });
-            res.end(JSON.stringify({ error: "invalid_json" }));
-          }
-        });
-        return;
-      }
-      res.writeHead(404);
-      res.end();
-    });
-    const openBrowser = (url) => {
+  }, [openAnimeWorkspace]);
+  const fetchBrowse = useCallback(
+    async (cat, opts = {}) => {
+      const p = opts.page ?? 1;
+      const g = opts.genre ?? browseGenre;
+      const s = opts.season ?? browseSeason;
+      const y = opts.year ?? browseYear;
+      const srt = opts.sort ?? browseSort;
+      setStatus({ message: `Loading ${cat} (page ${p})\u2026`, type: "info", loading: true });
       try {
-        const platform = process.platform;
-        let cmd = "xdg-open";
-        let args = [url];
-        if (platform === "darwin") {
-          cmd = "open";
-        } else if (platform === "win32") {
-          cmd = "cmd";
-          args = ["/c", "start", "", url];
+        let url = `/api/aniwatch?action=browse&category=${encodeURIComponent(cat)}&page=${p}`;
+        if (cat === "genre") url += `&genre=${encodeURIComponent(g)}&sort=${encodeURIComponent(srt)}`;
+        else if (cat === "season") url += `&season=${encodeURIComponent(s)}&year=${encodeURIComponent(y)}`;
+        const data = await getJson(url);
+        const items = data?.animes || [];
+        if (!items.length) {
+          setStatus({ message: `No anime found for ${cat} (page ${p})`, type: "warning", loading: false });
+          return;
         }
-        const child = spawn(cmd, args, { stdio: "ignore", detached: true });
-        child.on("error", (err) => {
-          setStatus({ message: "Failed to open browser: " + err.message, type: "error", loading: false });
-        });
-        child.unref();
+        setBrowseAnimes(items);
+        setBrowseCategory(cat);
+        setBrowsePage(data?.currentPage || p);
+        setBrowseSource(data?.provider || "auto");
+        navigate("browse-results");
+        setStatus({ message: `Loaded ${items.length} titles (Page ${p})`, type: "success", loading: false });
       } catch (err) {
-        setStatus({ message: "Failed to open browser: " + (err?.message || String(err)), type: "error", loading: false });
+        setStatus({ message: `Browse failed: ${err.message}`, type: "error", loading: false });
       }
-    };
-    server.on("error", (err) => {
-      if (err.code === "EADDRINUSE") {
-        try {
-          const fallbackServer = http.createServer(server.listeners("request")[0]);
-          server.close();
-          server = fallbackServer;
-          fallbackServer.on("error", (fallbackErr) => {
-            setStatus({ message: "Login server error: " + fallbackErr.message, type: "error", loading: false });
-            cleanupServer();
-          });
-          fallbackServer.listen(4e3, () => {
-            openBrowser("http://localhost:8080/");
-          });
-        } catch (fallbackErr) {
-          setStatus({ message: "Login server error: " + fallbackErr.message, type: "error", loading: false });
-          cleanupServer();
-        }
-      } else {
-        setStatus({ message: "Login server error: " + err.message, type: "error", loading: false });
-        cleanupServer();
-      }
+    },
+    [browseGenre, browseSeason, browseYear, browseSort, navigate]
+  );
+  useEffect9(() => {
+    if (downloadQueue.some((t) => t.status === "downloading")) return;
+    const nextIdx = downloadQueue.findIndex((t) => t.status === "pending");
+    if (nextIdx === -1) return;
+    const task = downloadQueue[nextIdx];
+    setDownloadQueue(
+      (prev) => prev.map((t, idx) => idx === nextIdx ? { ...t, status: "downloading", message: "Resolving stream\u2026" } : t)
+    );
+    executeDownloadTask(task, settings, (patch) => {
+      setDownloadQueue((prev) => prev.map((t, idx) => idx === nextIdx ? { ...t, ...patch } : t));
     });
-    server.listen(8080, () => {
-      openBrowser("http://localhost:8080/");
-    });
-    timeoutId = setTimeout(() => {
-      cleanupServer();
-      if (!isLoggedIn()) {
-        setStatus({ message: "Login timed out", type: "error", loading: false });
-        setScreen("main-menu");
-      }
-    }, 5 * 60 * 1e3);
-  }, []);
-  const handleLoginToken = useCallback(async (firebaseUid, providedUsername, idToken, refreshToken) => {
-    if (!firebaseUid.trim()) {
-      setStatus({ message: "User ID cannot be empty", type: "error", loading: false });
-      return;
-    }
-    setStatus({ message: "Verifying account...", type: "info", loading: true });
-    try {
-      const result = await verifyFirebaseUser(firebaseUid.trim());
-      if (result.valid) {
-        const finalUsername = result.username || providedUsername || pendingUsername;
-        saveAuth(finalUsername, firebaseUid.trim(), idToken, refreshToken);
-        setLoggedIn(true);
-        setUsername(finalUsername);
-        setStatus({ message: `Welcome, ${finalUsername}!`, type: "success", loading: false });
-        if (result.photoUrl) {
-          setUserPhotoUrl(result.photoUrl);
-        }
-        setSyncMessage("Syncing with cloud...");
-        mergeCloudHistory().then(({ message }) => {
-          setSyncMessage(message);
-          setHistory(getHistory());
-          setTimeout(() => setSyncMessage(""), 3e3);
-        });
-        setScreen("main-menu");
-      } else {
-        const fallbackUser = providedUsername || pendingUsername;
-        saveAuth(fallbackUser, firebaseUid.trim());
-        setLoggedIn(true);
-        setUsername(fallbackUser);
-        setScreen("main-menu");
-        setStatus({ message: `Logged in as ${fallbackUser} (unverified)`, type: "warning", loading: false });
-      }
-    } catch (err) {
-      const fallbackUser = providedUsername || pendingUsername;
-      saveAuth(fallbackUser, firebaseUid.trim());
-      setLoggedIn(true);
-      setUsername(fallbackUser);
-      setScreen("main-menu");
-      setStatus({ message: "Logged in (offline mode)", type: "warning", loading: false });
-    }
-  }, [pendingUsername]);
-  const handleLogout = useCallback(() => {
-    logout();
-    setLoggedIn(false);
-    setUsername("");
-    setPendingUsername("");
-    setUserPhotoUrl(null);
-    setScreen("main-menu");
-    setStatus({ message: "Logged out. See you soon!", type: "info", loading: false });
-  }, []);
-  const goBack = useCallback(() => {
-    if (screen === "episode-select") {
-      if (isDownloadMode) {
-        setIsDownloadMode(false);
-        setScreen("anime-details");
-        setStatus({ message: selectedAnime?.label || animeInfo?.name || "Anime Details", type: "info", loading: false });
-      } else {
-        setScreen("audio-select");
-        setStatus({ message: "Select audio type", type: "info", loading: false });
-      }
-    } else if (screen === "audio-select") {
-      setScreen("anime-details");
-      setStatus({ message: selectedAnime?.label || animeInfo?.name || "Anime Details", type: "info", loading: false });
-    } else if (screen === "anime-details") {
-      if (browseReturnScreen === "browse-results") {
-        setScreen("browse-results");
-        setStatus({ message: `Browse: ${browseCategory === "genre" ? browseGenre : browseCategoryTitle} (Page ${browsePage})`, type: "info", loading: false });
-      } else if (browseReturnScreen === "browse-category") {
-        setScreen("browse-category");
-        setStatus({ message: "Browse anime categories", type: "info", loading: false });
-      } else {
-        setScreen("anime-select");
-        setStatus({ message: `Found ${animes.length} anime`, type: "success", loading: false });
-      }
-    } else if (screen === "browse-results") {
-      if (browseCategory === "genre") {
-        setScreen("browse-genre");
-        setStatus({ message: "Select a genre", type: "info", loading: false });
-      } else if (browseCategory === "season") {
-        setScreen("browse-season");
-        setStatus({ message: "Select season and year", type: "info", loading: false });
-      } else {
-        setScreen("browse-category");
-        setStatus({ message: "Browse anime categories", type: "info", loading: false });
-      }
-    } else if (screen === "browse-genre" || screen === "browse-season") {
-      setScreen("browse-category");
-      setStatus({ message: "Browse anime categories", type: "info", loading: false });
-    } else if (screen === "browse-category") {
-      setScreen("main-menu");
-      setStatus({ message: "Welcome to NY-CLI!", type: "info", loading: false });
-    } else if (screen === "login-token") {
-      setScreen("login");
-      setPendingUsername("");
-      setStatus({ message: "Enter your NyAnime username", type: "info", loading: false });
-    } else if (["anime-select", "continue", "search", "profile", "login", "settings", "help", "downloading"].includes(screen)) {
-      setScreen("main-menu");
-      setStatus({ message: "Welcome to NY-CLI!", type: "info", loading: false });
-    }
-  }, [screen, browseReturnScreen, browseCategory, browseGenre, browseCategoryTitle, browsePage, animes.length, selectedAnime, animeInfo]);
-  const handleEpisodeAction = useCallback((action, item) => {
-    if (action === "d" || action === "a") {
-      const itemsToDownload = action === "a" ? episodes.map((e, idx) => ({
-        ...e,
-        label: `Episode ${e.number || idx + 1}`,
-        value: `ep-${e.number || idx + 1}`,
-        episodeId: e.episodeId || e.id,
-        number: e.number || idx + 1
-      })) : [item];
-      const anilistId = animeInfo?.anilistId || (String(animeInfo?.id || "").startsWith("anilist::") ? String(animeInfo.id).replace("anilist::", "") : "");
-      const malId = animeInfo?.malId;
-      const titles = animeInfo?.titles || {
-        english: animeInfo?.name || selectedAnime?.label,
-        romaji: animeInfo?.jname || selectedAnime?.label,
-        native: ""
-      };
-      const year = animeInfo?.year;
-      const newTasks = itemsToDownload.map((ep) => ({
+  }, [downloadQueue, settings]);
+  const enqueueDownloads = useCallback(
+    (eps) => {
+      const title = getAnimeDisplayTitle(animeInfo) || selectedAnime?.label || "Anime";
+      const anilistId = animeInfo?.anilistId ? String(animeInfo.anilistId) : String(animeInfo?.id || "").replace(/^anilist::/, "");
+      const tasks = eps.map((ep) => ({
         id: ep.episodeId || ep.id,
         anilistId,
-        malId,
-        titles,
-        year,
-        animeTitle: selectedAnime?.label || animeInfo?.name || "Anime",
-        episodeNumber: ep.number || ep.epNo || 1,
+        malId: animeInfo?.malId,
+        animeTitle: title,
+        episodeNumber: ep.number,
+        audioMode: audioType,
         status: "pending",
         progress: 0,
-        message: "Waiting..."
+        message: "Queued",
+        titles: animeInfo?.titles || { english: title, romaji: animeInfo?.jname || title },
+        year: animeInfo?.year
       }));
-      setDownloadQueue((prev) => [...prev, ...newTasks]);
-      setScreen("downloading");
+      setDownloadQueue((prev) => [...prev, ...tasks]);
+      setStatus({ message: `Queued ${tasks.length} download(s)`, type: "success", loading: false });
+      navigate("downloads");
+    },
+    [animeInfo, selectedAnime, audioType, navigate]
+  );
+  const toggleMyListItem = useCallback((item) => {
+    if (!item.id) return;
+    if (isInMyList(item.id)) {
+      setMyList(removeFromMyList(item.id));
+      setStatus({ message: `Removed "${item.label}" from My List`, type: "info", loading: false });
+    } else {
+      setMyList(
+        addToMyList({
+          id: item.id,
+          title: item.label,
+          poster: item.imageUrl,
+          format: item.meta?.format,
+          year: item.meta?.year,
+          addedAt: Date.now()
+        })
+      );
+      setStatus({ message: `Saved "${item.label}" to My List`, type: "success", loading: false });
     }
-  }, [episodes, selectedAnime, animeInfo]);
-  const handleAnimeSelect = useCallback(async (item) => {
-    setStatus({ message: `Loading "${item.label}"...`, type: "info", loading: true });
-    setBrowseReturnScreen(screen);
+  }, []);
+  const handleManualLogin = useCallback(async (uid) => {
+    setStatus({ message: "Verifying account\u2026", type: "info", loading: true });
     try {
-      const data = await getJson(`/api/aniwatch?action=info&id=${encodeURIComponent(item.id)}`);
-      const eps = data?.episodes?.sub?.length ? data.episodes.sub : data?.episodes?.dub || [];
-      const totalCount = eps.length || data?.totalEpisodes || data?.stats?.episodes?.sub || 0;
-      if (totalCount === 0 && (!data?.status || data.status === "FINISHED") && !data?.name) {
-        setStatus({ message: "No episodes found", type: "warning", loading: false });
-        return;
-      }
-      setSelectedAnime(item);
-      setAnimeInfo(data);
-      setScreen("anime-details");
-      setStatus({ message: `${item.label} Details`, type: "info", loading: false });
-    } catch (err) {
-      setStatus({ message: `Failed to load: ${err.message}`, type: "error", loading: false });
+      const res = await verifyFirebaseUser2(uid);
+      const uname = res.username || "AnimeFan";
+      saveAuth(uname, uid);
+      setLoggedIn(true);
+      setUsername(uname);
+      if (res.photoUrl) setUserPhotoUrl(res.photoUrl);
+      replaceTop("profile");
+      setStatus({ message: `Signed in as ${uname}`, type: "success", loading: false });
+      mergeCloudHistory2().then(({ message }) => {
+        setSyncMessage(message);
+        setHistory(getHistory());
+      });
+    } catch {
+      saveAuth("AnimeFan", uid);
+      setLoggedIn(true);
+      setUsername("AnimeFan");
+      replaceTop("profile");
+      setStatus({ message: "Signed in (offline)", type: "warning", loading: false });
     }
-  }, [screen]);
-  const handleWatchFromDetails = useCallback(() => {
-    setIsDownloadMode(false);
-    const histEntry = history.find((h) => h.id === animeInfo?.id);
-    if (histEntry) {
-      const type = histEntry.category || "sub";
-      setAudioType(type);
-      const eps = animeInfo?.episodes?.[type] || animeInfo?.episodes?.sub || [];
-      setEpisodes(eps);
-      let targetEpisode = histEntry.episode || 1;
-      const progress = getWatchProgress(animeInfo.id, targetEpisode);
-      const watchPercentage = progress ? getWatchPercentage(progress.watchTime, progress.duration) : 0;
-      if (watchPercentage >= 90 && targetEpisode < eps.length) {
-        const nextEp = eps.find((e) => e.number === targetEpisode + 1);
-        const currEp = eps.find((e) => e.number === targetEpisode);
-        if (nextEp && currEp) {
-          setAutoAdvanceData({
-            currentEpisode: currEp,
-            nextEpisode: nextEp,
-            percentage: watchPercentage
-          });
-          setScreen("auto-advance");
-          setStatus({ message: `Episode ${targetEpisode} is almost complete.`, type: "info", loading: false });
-          return;
-        }
+  }, [replaceTop]);
+  const handleStartOAuth = useCallback(() => {
+    setStatus({ message: "Opening browser for NyAnime login\u2026", type: "info", loading: true });
+    navigate("login-waiting");
+    stopLoginServerRef.current?.();
+    stopLoginServerRef.current = startOAuthLoopbackServer2({
+      onPortReady: (p) => setOauthPort(p),
+      onStatus: (msg, loading) => setStatus({ message: msg, type: "info", loading }),
+      onSuccess: async (data) => {
+        saveAuth(data.username, data.token, data.idToken, data.refreshToken);
+        setLoggedIn(true);
+        setUsername(data.username);
+        replaceTop("profile");
+        setStatus({ message: `Welcome, ${data.username}!`, type: "success", loading: false });
+        const syncRes = await mergeCloudHistory2();
+        setSyncMessage(syncRes.message);
+        setHistory(getHistory());
+      },
+      onError: (msg) => setStatus({ message: msg, type: "error", loading: false }),
+      onTimeout: () => {
+        setStatus({ message: "Browser login timed out", type: "warning", loading: false });
+        goBack();
       }
-      setScreen("episode-select");
-      setStatus({ message: `Continue Episode ${targetEpisode}`, type: "success", loading: false });
-    } else {
-      setScreen("audio-select");
-      setStatus({ message: "Select audio type", type: "info", loading: false });
-    }
-  }, [animeInfo, history]);
-  const handleDownloadFromDetails = useCallback(() => {
-    const hasDub = Boolean(animeInfo?.episodes?.dub?.length);
-    if (hasDub) {
-      setIsDownloadMode(true);
-      setScreen("audio-select");
-      setStatus({ message: "Select audio type to download", type: "info", loading: false });
-    } else {
-      const type = "sub";
-      setAudioType(type);
-      let eps = animeInfo?.episodes?.[type]?.length ? animeInfo.episodes[type] : animeInfo?.episodes?.sub?.length ? animeInfo.episodes.sub : animeInfo?.episodes?.dub?.length ? animeInfo.episodes.dub : [];
-      if (!eps || !eps.length) {
-        const count = animeInfo?.totalEpisodes || animeInfo?.stats?.episodes?.sub || 1;
-        eps = Array.from({ length: Math.max(1, count) }, (_, idx) => ({
-          id: `ep::fallback::${animeInfo?.id || "unknown"}::${idx + 1}`,
-          number: idx + 1,
-          title: count === 1 ? animeInfo?.name || "Full Feature" : `Episode ${idx + 1}`,
-          isFiller: false
-        }));
+    });
+  }, [navigate, replaceTop, goBack]);
+  const executePaletteCommand = useCallback(
+    (cmdId) => {
+      setShowPalette(false);
+      switch (cmdId) {
+        case "home":
+          switchTab("home");
+          break;
+        case "search":
+          switchTab("search");
+          break;
+        case "trending":
+          setBrowseCategoryTitle("Trending Now");
+          fetchBrowse("trending", { page: 1 });
+          break;
+        case "popular":
+          setBrowseCategoryTitle("Popular This Season");
+          fetchBrowse("popular-season", { page: 1 });
+          break;
+        case "airing":
+          setBrowseCategoryTitle("Currently Airing");
+          fetchBrowse("airing", { page: 1 });
+          break;
+        case "top-rated":
+          setBrowseCategoryTitle("Top Rated");
+          fetchBrowse("top-rated", { page: 1 });
+          break;
+        case "genre":
+          getJson("/api/aniwatch?action=genres").then((d) => {
+            setGenresList(d?.genres || []);
+            setBrowseSource(d?.provider || "auto");
+            navigate("browse-genre");
+          }).catch((e) => setStatus({ message: e.message, type: "error", loading: false }));
+          break;
+        case "season":
+          navigate("browse-season");
+          break;
+        case "continue":
+          switchTab("continue");
+          break;
+        case "mylist":
+          switchTab("mylist");
+          break;
+        case "downloads":
+          switchTab("downloads");
+          break;
+        case "random":
+          handleRandomAnime();
+          break;
+        case "profile":
+          switchTab("profile");
+          break;
+        case "settings":
+          switchTab("settings");
+          break;
+        case "help":
+          setShowHelp(true);
+          break;
+        case "quit":
+          handleCleanExit();
+          break;
       }
-      setEpisodes(eps);
-      setIsDownloadMode(true);
-      setScreen("episode-select");
-      setStatus({ message: "Select episode to download (Enter / [d] for single, [a] for all)", type: "info", loading: false });
-    }
-  }, [animeInfo]);
-  const handlePlayTrailer = useCallback(() => {
-    const trailer = animeInfo?.trailer;
-    let trailerUrl = trailer?.url;
-    if (!trailerUrl && trailer?.id) {
-      if (!trailer.site || trailer.site.toLowerCase() === "youtube") {
-        trailerUrl = `https://www.youtube.com/watch?v=${trailer.id}`;
-      } else {
-        trailerUrl = trailer.id;
-      }
-    }
-    if (!trailerUrl) {
-      setStatus({ message: "No trailer available", type: "warning", loading: false });
+    },
+    [switchTab, fetchBrowse, navigate, handleRandomAnime, handleCleanExit]
+  );
+  useInput10((input, key) => {
+    if (showPalette || showHelp || isTyping) return;
+    if (input === ":" || key.ctrl && input === "p") {
+      setShowPalette(true);
       return;
     }
-    const cmd = resolvePlayerCommand(appSettings);
-    const title = `NY-CLI Trailer: ${animeInfo?.titles?.english || animeInfo?.name || selectedAnime?.label || "Trailer"}`;
-    const args = cmd === "mpv" ? [`--title=${title}`, trailerUrl] : [trailerUrl];
-    setStatus({ message: `Opening trailer in ${cmd.toUpperCase()}...`, type: "info", loading: false });
-    try {
-      const proc = spawn(cmd, args, { stdio: "ignore", detached: true });
-      proc.on("error", (err) => {
-        setStatus({ message: `Failed to launch player: ${err.message}`, type: "error", loading: false });
-      });
-      proc.unref();
-      setStatus({ message: `Playing trailer in ${cmd.toUpperCase()}`, type: "success", loading: false });
-    } catch (err) {
-      setStatus({ message: `Failed to launch player: ${err.message}`, type: "error", loading: false });
+    if (input === "?") {
+      setShowHelp(true);
+      return;
     }
-  }, [animeInfo, selectedAnime, appSettings]);
-  const handleToggleMyList = useCallback(() => {
-    if (!animeInfo?.id) return;
-    if (isInMyList(animeInfo.id)) {
-      removeFromMyList(animeInfo.id);
-      setStatus({ message: `Removed "${animeInfo.titles?.english || animeInfo.name || selectedAnime?.label}" from My List`, type: "info", loading: false });
-    } else {
-      addToMyList({
-        id: animeInfo.id,
-        title: animeInfo.titles?.english || animeInfo.name || selectedAnime?.label || "Anime",
-        poster: animeInfo.poster || selectedAnime?.imageUrl,
-        format: animeInfo.format,
-        year: animeInfo.year,
-        addedAt: Date.now()
-      });
-      setStatus({ message: `Added "${animeInfo.titles?.english || animeInfo.name || selectedAnime?.label}" to My List`, type: "success", loading: false });
+    if (input === "q") {
+      handleCleanExit();
+      return;
     }
-  }, [animeInfo, selectedAnime]);
-  const fetchBrowseResults = useCallback(async (cat, opts = {}) => {
-    const p = opts.page ?? 1;
-    const g = opts.genre ?? browseGenre;
-    const s = opts.season ?? browseSeason;
-    const y = opts.year ?? browseYear;
-    const srt = opts.sort ?? browseSort;
-    setStatus({ message: `Fetching ${cat === "genre" ? g : cat === "season" ? `${s} ${y}` : cat} (page ${p})...`, type: "info", loading: true });
-    try {
-      let url = `/api/aniwatch?action=browse&category=${encodeURIComponent(cat)}&page=${p}`;
-      if (cat === "genre") {
-        url += `&genre=${encodeURIComponent(g)}&sort=${encodeURIComponent(srt)}`;
-      } else if (cat === "season") {
-        url += `&season=${encodeURIComponent(s)}&year=${encodeURIComponent(y)}`;
-      }
-      const data = await getJson(url);
-      const items = data?.animes || [];
-      if (!items.length) {
-        setStatus({ message: `No anime found for ${cat} (page ${p})`, type: "warning", loading: false });
-        return;
-      }
-      setBrowseAnimes(items);
-      setBrowseCategory(cat);
-      setBrowsePage(data?.currentPage || p);
-      setBrowseHasNext(!!data?.hasNextPage);
-      setBrowseSource(data?.provider || "unknown");
-      setScreen("browse-results");
-      setStatus({
-        message: `${cat === "genre" ? `${g} (${srt})` : cat === "season" ? `${s} ${y}` : cat} \u2022 Page ${p} [Source: ${data?.provider || "unknown"}]`,
-        type: "success",
-        loading: false
-      });
-    } catch (err) {
-      setStatus({ message: `Browse failed: ${err.message}`, type: "error", loading: false });
+    if (input === "i" && layout.mode === "compact") {
+      setShowInspectorDrawer((v) => !v);
+      return;
     }
-  }, [browseGenre, browseSeason, browseYear, browseSort]);
-  const handleBrowsePageNext = useCallback(async () => {
-    const nextPage = browsePage + 1;
-    await fetchBrowseResults(browseCategory, { page: nextPage, genre: browseGenre, season: browseSeason, year: browseYear, sort: browseSort });
-  }, [browsePage, browseCategory, browseGenre, browseSeason, browseYear, browseSort, fetchBrowseResults]);
-  const handleBrowsePagePrev = useCallback(async () => {
-    if (browsePage <= 1) return;
-    const prevPage = browsePage - 1;
-    await fetchBrowseResults(browseCategory, { page: prevPage, genre: browseGenre, season: browseSeason, year: browseYear, sort: browseSort });
-  }, [browsePage, browseCategory, browseGenre, browseSeason, browseYear, browseSort, fetchBrowseResults]);
-  const handleBrowseSortToggle = useCallback(async () => {
-    if (browseCategory !== "genre") return;
-    const sorts = ["popularity", "score", "trending", "title"];
-    const currentIdx = sorts.indexOf(browseSort);
-    const nextSort = sorts[(currentIdx + 1) % sorts.length];
-    setBrowseSort(nextSort);
-    await fetchBrowseResults("genre", { page: 1, genre: browseGenre, sort: nextSort });
-  }, [browseCategory, browseSort, browseGenre, fetchBrowseResults]);
-  const handleSurpriseMe = useCallback(async () => {
-    setStatus({ message: "Finding surprise anime...", type: "info", loading: true });
-    try {
-      const randomPage = Math.floor(Math.random() * 3) + 1;
-      const cat = Math.random() > 0.5 ? "top-rated" : "trending";
-      const data = await getJson(`/api/aniwatch?action=browse&category=${cat}&page=${randomPage}`);
-      const items = data?.animes || [];
-      if (items.length > 0) {
-        const pick = items[Math.floor(Math.random() * items.length)];
-        setStatus({ message: `Surprise: "${pick.name}"!`, type: "success", loading: false });
-        setBrowseReturnScreen("browse-category");
-        handleAnimeSelect({
-          id: pick.id,
-          label: pick.name,
-          imageUrl: pick.poster
-        });
-      } else {
-        setStatus({ message: "Could not find surprise anime", type: "warning", loading: false });
-      }
-    } catch (err) {
-      setStatus({ message: `Surprise failed: ${err.message}`, type: "error", loading: false });
-    }
-  }, [handleAnimeSelect]);
-  const handleBrowseCategorySelect = useCallback(async (item) => {
-    const cat = item.value || "trending";
-    setBrowseCategory(cat);
-    setBrowseCategoryTitle(item.label);
-    if (cat === "surprise") {
-      handleSurpriseMe();
-    } else if (cat === "genre") {
-      setStatus({ message: "Loading genres...", type: "info", loading: true });
-      try {
-        const data = await getJson("/api/aniwatch?action=genres");
-        const list = data?.genres || [];
-        setGenresList(list);
-        setBrowseSource(data?.provider || "unknown");
-        setScreen("browse-genre");
-        setStatus({ message: `Select a genre (${data?.provider || "unknown"})`, type: "info", loading: false });
-      } catch (err) {
-        setStatus({ message: `Failed to load genres: ${err.message}`, type: "error", loading: false });
-      }
-    } else if (cat === "season") {
-      setScreen("browse-season");
-      setStatus({ message: "Select season and year", type: "info", loading: false });
-    } else {
-      setBrowsePage(1);
-      await fetchBrowseResults(cat, { page: 1 });
-    }
-  }, [fetchBrowseResults, handleSurpriseMe]);
-  const handleBrowseGenreSelect = useCallback(async (item) => {
-    const selectedGenre = item.value || item.label;
-    setBrowseGenre(selectedGenre);
-    setBrowseSort("popularity");
-    setBrowsePage(1);
-    await fetchBrowseResults("genre", { genre: selectedGenre, sort: "popularity", page: 1 });
-  }, [fetchBrowseResults]);
-  const handleBrowseSeasonSelect = useCallback(async (item) => {
-    const [s, yStr] = (item.value || "SPRING-2026").split("-");
-    const y = parseInt(yStr, 10) || 2026;
-    setBrowseSeason(s);
-    setBrowseYear(y);
-    setBrowsePage(1);
-    await fetchBrowseResults("season", { season: s, year: y, page: 1 });
-  }, [fetchBrowseResults]);
-  const handleAudioSelect = useCallback((item) => {
-    const type = item.value;
-    setAudioType(type);
-    let eps = animeInfo?.episodes?.[type]?.length ? animeInfo.episodes[type] : animeInfo?.episodes?.sub?.length ? animeInfo.episodes.sub : animeInfo?.episodes?.dub?.length ? animeInfo.episodes.dub : [];
-    if (!eps || !eps.length) {
-      const count = animeInfo?.totalEpisodes || animeInfo?.stats?.episodes?.sub || 1;
-      eps = Array.from({ length: Math.max(1, count) }, (_, idx) => ({
-        id: `ep::fallback::${animeInfo?.id || "unknown"}::${idx + 1}`,
-        number: idx + 1,
-        title: count === 1 ? animeInfo?.name || "Full Feature" : `Episode ${idx + 1}`,
-        isFiller: false
-      }));
-    }
-    setEpisodes(eps);
-    setScreen("episode-select");
-    setStatus({ message: `${eps.length} episode${eps.length === 1 ? "" : "s"} (${type === "sub" ? "subbed" : "dubbed"})`, type: "success", loading: false });
-  }, [animeInfo]);
-  const handleHistorySelect = useCallback(async (item) => {
-    setStatus({ message: `Loading "${item.label}"...`, type: "info", loading: true });
-    try {
-      const data = await getJson(`/api/aniwatch?action=info&id=${encodeURIComponent(item.id)}`);
-      setSelectedAnime(item);
-      setAnimeInfo(data);
-      const histEntry = history.find((h) => h.id === item.id);
-      const type = histEntry?.category || "sub";
-      setAudioType(type);
-      const eps = data?.episodes?.[type] || [];
-      setEpisodes(eps);
-      let targetEpisode = histEntry?.episode || 1;
-      const progress = getWatchProgress(item.id, targetEpisode);
-      const watchPercentage = progress ? getWatchPercentage(progress.watchTime, progress.duration) : 0;
-      if (watchPercentage >= 90 && targetEpisode < eps.length) {
-        const nextEp = eps.find((e) => e.number === targetEpisode + 1);
-        const currEp = eps.find((e) => e.number === targetEpisode);
-        if (nextEp && currEp) {
-          setAutoAdvanceData({
-            currentEpisode: currEp,
-            nextEpisode: nextEp,
-            percentage: watchPercentage
-          });
-          setScreen("auto-advance");
-          setStatus({ message: `Episode ${targetEpisode} is almost complete.`, type: "info", loading: false });
-          return;
-        }
-      }
-      setScreen("episode-select");
-      if (watchPercentage > 0 && watchPercentage < 97) {
-        setStatus({ message: `Continue Episode ${targetEpisode} from ${formatTime(progress?.watchTime || 0)}`, type: "success", loading: false });
-      } else {
-        setStatus({ message: `${eps.length} episodes available`, type: "success", loading: false });
-      }
-    } catch (err) {
-      setStatus({ message: `Failed: ${err.message}`, type: "error", loading: false });
-    }
-  }, [history]);
-  const handleEpisodeSelect = useCallback(async (item, startPosition) => {
-    setStatus({ message: `Getting stream for Episode ${item.number}...`, type: "info", loading: true });
-    try {
-      const animeTitle = selectedAnime?.label || animeInfo?.name || "";
-      const animeJName = animeInfo?.jname || "";
-      const totalEps = episodes.length || 0;
-      const epNo = item.number || 1;
-      const mode = audioType === "dub" ? "dub" : "sub";
-      const epIdParts = String(item.episodeId || item.id || "").split("::");
-      const malId = epIdParts[0] === "ep" && epIdParts[1] === "jikan" ? Number(epIdParts[2]) : epIdParts[0] === "ep" && !isNaN(Number(epIdParts[1])) ? Number(epIdParts[1]) : animeInfo?.malId || void 0;
-      const anilistId = animeInfo?.anilistId || (String(animeInfo?.id || "").startsWith("anilist::") ? String(animeInfo.id).replace("anilist::", "") : "");
-      const englishTitle = animeInfo?.titles?.english || "";
-      const romajiTitle = animeInfo?.titles?.romaji || animeJName || "";
-      const nativeTitle = animeInfo?.titles?.native || "";
-      const year = animeInfo?.year || "";
-      const safeTitle = (animeTitle || "Anime").replace(/[^a-zA-Z0-9_\-]/g, "_");
-      const localFile = path3.join(os2.homedir(), "Downloads", "ny-cli", safeTitle, `${safeTitle}_Ep${epNo}.mp4`);
-      const providers = [];
-      if (fs4.existsSync(localFile)) {
-        providers.push({
-          name: "Local File (Downloaded)",
-          type: "direct",
-          url: localFile
-        });
-      }
-      setStatus({ message: `Resolving stream for Episode ${epNo}...`, type: "info", loading: true });
-      const queryParams = new URLSearchParams({
-        title: animeTitle,
-        epNo: String(epNo),
-        mode
-      });
-      if (malId) queryParams.set("malId", String(malId));
-      if (anilistId) queryParams.set("anilistId", String(anilistId));
-      if (englishTitle) queryParams.set("englishTitle", englishTitle);
-      if (romajiTitle) queryParams.set("romajiTitle", romajiTitle);
-      if (nativeTitle) queryParams.set("nativeTitle", nativeTitle);
-      if (year) queryParams.set("year", String(year));
-      let streamRes = null;
-      try {
-        streamRes = await getJson(`/api/resolve-stream?${queryParams.toString()}`);
-      } catch (err) {
-        streamRes = { candidates: [], attempts: err.attempts || [] };
-      }
-      const candidates = streamRes?.candidates || (streamRes?.url ? [streamRes] : []);
-      const attempts = streamRes?.attempts || [];
-      for (const c of candidates) {
-        if (c.url) {
-          providers.push({
-            name: `${c.provider || "Provider"} (${c.quality || c.type?.toUpperCase() || "Stream"})`,
-            type: c.type || "direct",
-            url: c.url,
-            subtitle: c.subtitleTracks?.[0]?.src || c.subtitle,
-            headers: c.referer ? { Referer: c.referer, Origin: new URL(c.referer).origin } : c.headers,
-            candidate: c
-          });
-        }
-      }
-      if (providers.length === 0) {
-        setStatus({ message: "No direct stream found, searching Nyaa torrents...", type: "info", loading: true });
-        const torrentParams = new URLSearchParams({
-          title: animeTitle,
-          ep: String(epNo)
-        });
-        if (romajiTitle) torrentParams.set("romajiTitle", romajiTitle);
-        if (englishTitle) torrentParams.set("englishTitle", englishTitle);
-        let torrentData = null;
-        try {
-          const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error("Torrent search stall timeout")), 12e3));
-          torrentData = await Promise.race([
-            getJson(`/api/torrent?${torrentParams.toString()}`),
-            timeoutPromise
-          ]);
-        } catch {
-          torrentData = null;
-        }
-        if (torrentData?.magnet || torrentData?.torrentUrl) {
-          providers.push({
-            name: `Nyaa (Torrent: ${torrentData.title ? torrentData.title.length > 35 ? torrentData.title.slice(0, 32) + "..." : torrentData.title : "1080p"})`,
-            type: "torrent",
-            magnet: torrentData.magnet,
-            url: torrentData.torrentUrl,
-            candidate: torrentData
-          });
-        }
-      }
-      if (providers.length === 0) {
-        const attemptSummary = attempts.length ? attempts.map((a) => `${a.provider}: ${a.error || (a.success ? "ok" : "failed")}`).join("; ") : "no candidates available";
-        setStatus({ message: `No playable source found (${attemptSummary})`, type: "error", loading: false });
-        return;
-      }
-      setPlayingProviders(providers);
-      setPlayingProviderIndex(0);
-      setPlayingAttempts(attempts);
-      setPlayingEpisode(item);
-      setPlayingPaused(false);
-      setScreen("playing");
-      playProvider(providers[0], 0, providers, attempts, { malId, epNo, animeTitle, mode });
-      const epAnimeTitle = selectedAnime?.label || animeInfo?.name || animeInfo?.title || "";
-      const animeId = selectedAnime?.id || "";
-      const episodeNum = item.number || 1;
-      if (animeId && epAnimeTitle) {
-        saveToHistory({ id: animeId, title: epAnimeTitle, episode: episodeNum, timestamp: Date.now(), category: audioType, totalEpisodes: totalEps });
-      }
-    } catch (err) {
-      setStatus({ message: `Stream error: ${err.message}`, type: "error", loading: false });
-    }
-  }, [selectedAnime, animeInfo, audioType, episodes.length]);
-  useEffect(() => {
-    if (autoPlayEpisode && screen === "episode-select") {
-      const timer = setTimeout(() => {
-        handleEpisodeSelect({
-          id: selectedAnime?.id,
-          label: `Episode ${autoPlayEpisode.number}`,
-          value: `ep-${autoPlayEpisode.number}`,
-          episodeId: autoPlayEpisode.episodeId,
-          number: autoPlayEpisode.number
-        }, 0);
-        setAutoPlayEpisode(null);
-      }, 800);
-      return () => clearTimeout(timer);
-    }
-  }, [autoPlayEpisode, screen, selectedAnime, handleEpisodeSelect]);
-  useEffect(() => {
-    if (downloadQueue.some((t) => t.status === "downloading")) return;
-    const nextTaskIndex = downloadQueue.findIndex((t) => t.status === "pending");
-    if (nextTaskIndex === -1) return;
-    const task = downloadQueue[nextTaskIndex];
-    setDownloadQueue((prev) => prev.map(
-      (t, idx) => idx === nextTaskIndex ? { ...t, status: "downloading", message: "Resolving stream..." } : t
-    ));
-    const startDownload = async () => {
-      try {
-        const epIdParts = String(task.id || "").split("::");
-        const malId = task.malId || (epIdParts[0] === "ep" && epIdParts[1] === "jikan" ? Number(epIdParts[2]) : epIdParts[0] === "ep" && !isNaN(Number(epIdParts[1])) ? Number(epIdParts[1]) : void 0);
-        const safeTitle = (task.animeTitle || "Anime").replace(/[^a-zA-Z0-9_\-]/g, "_");
-        const outDir = path3.join(os2.homedir(), "Downloads", "ny-cli", safeTitle);
-        let isTorrent = false;
-        let magnetLink = "";
-        let streamUrl = "";
-        let streamHeaders = {};
-        const qParams = new URLSearchParams({
-          title: task.animeTitle,
-          epNo: String(task.episodeNumber),
-          mode: audioType
-        });
-        if (malId) qParams.set("malId", String(malId));
-        if (task.anilistId) qParams.set("anilistId", String(task.anilistId));
-        if (task.titles?.english) qParams.set("englishTitle", task.titles.english);
-        if (task.titles?.romaji) qParams.set("romajiTitle", task.titles.romaji);
-        if (task.titles?.native) qParams.set("nativeTitle", task.titles.native);
-        if (task.year) qParams.set("year", String(task.year));
-        let backendStreamRes = null;
-        try {
-          backendStreamRes = await getJson(`/api/resolve-stream?${qParams.toString()}`);
-        } catch {
-          backendStreamRes = null;
-        }
-        const candidates = backendStreamRes?.candidates || (backendStreamRes?.url ? [backendStreamRes] : []);
-        const backendStream = candidates.find((c) => c.type === "hls" || c.type === "mp4") || candidates[0];
-        const candidateTracks = backendStream?.subtitleTracks || backendStreamRes?.subtitleTracks || [];
-        const subTrack = candidateTracks.find(
-          (t) => t.default || /eng|english/i.test(t.label || t.lang || "")
-        ) || candidateTracks[0];
-        const subUrl = subTrack?.src || backendStream?.subtitle || backendStreamRes?.subtitle;
-        if (backendStream?.url) {
-          streamUrl = backendStream.url;
-          if (backendStream.referer) {
-            streamHeaders = { Referer: backendStream.referer, Origin: new URL(backendStream.referer).origin };
-          } else if (backendStream.headers) {
-            streamHeaders = backendStream.headers;
-          }
-        } else {
-          setDownloadQueue((prev) => prev.map(
-            (t, idx) => idx === nextTaskIndex ? { ...t, message: "No direct stream \u2014 searching torrent..." } : t
-          ));
-          const tParams = new URLSearchParams({
-            title: task.animeTitle,
-            ep: String(task.episodeNumber)
-          });
-          if (task.titles?.romaji) tParams.set("romajiTitle", task.titles.romaji);
-          if (task.titles?.english) tParams.set("englishTitle", task.titles.english);
-          const torrentData = await getJson(
-            `/api/torrent?${tParams.toString()}`
-          ).catch(() => null);
-          if (torrentData?.magnet || torrentData?.torrentUrl) {
-            magnetLink = torrentData.magnet || torrentData.torrentUrl;
-            isTorrent = true;
-          }
-        }
-        if (isTorrent && magnetLink) {
-          if (!isWebTorrentAvailable()) {
-            setDownloadQueue((prev) => prev.map(
-              (t, idx) => idx === nextTaskIndex ? {
-                ...t,
-                status: "error",
-                message: 'WebTorrent CLI not installed. Run "npm install -g webtorrent-cli" to download torrents.'
-              } : t
-            ));
-            return;
-          }
-          if (!fs4.existsSync(outDir)) fs4.mkdirSync(outDir, { recursive: true });
-          setDownloadQueue((prev) => prev.map(
-            (t, idx) => idx === nextTaskIndex ? { ...t, message: "Downloading Torrent..." } : t
-          ));
-          const wtCmd = os2.platform() === "win32" ? "webtorrent.cmd" : "webtorrent";
-          const args = ["download", magnetLink, "-o", outDir];
-          const wtProcess = spawn(wtCmd, args, { shell: false });
-          wtProcess.stdout.on("data", (data) => {
-            const output = data.toString();
-            const progressMatch = output.match(/(\d+(?:\.\d+)?)%/);
-            if (progressMatch) {
-              const progress = Math.min(100, Math.floor(parseFloat(progressMatch[1])));
-              let msg = "Downloading Torrent...";
-              const speedMatch = output.match(/([0-9.]+ [KMG]B\/s)/);
-              if (speedMatch) msg = `Speed: ${speedMatch[1]}`;
-              setDownloadQueue((prev) => prev.map(
-                (t, idx) => idx === nextTaskIndex ? { ...t, progress, message: msg } : t
-              ));
-            }
-          });
-          wtProcess.on("close", (code) => {
-            setDownloadQueue((prev) => prev.map(
-              (t, idx) => idx === nextTaskIndex ? {
-                ...t,
-                status: code === 0 ? "completed" : "error",
-                message: code === 0 ? "Completed" : "WebTorrent Error",
-                progress: code === 0 ? 100 : t.progress
-              } : t
-            ));
-          });
-          wtProcess.on("error", (err) => {
-            setDownloadQueue((prev) => prev.map(
-              (t, idx) => idx === nextTaskIndex ? {
-                ...t,
-                status: "error",
-                message: `Failed to launch webtorrent: ${err.message}`
-              } : t
-            ));
-          });
-          let lastProgress = -1;
-          const stallTimer = setInterval(() => {
-            setDownloadQueue((prev) => {
-              const current = prev[nextTaskIndex];
-              if (current?.status === "completed" || current?.status === "error") {
-                clearInterval(stallTimer);
-                return prev;
-              }
-              if (current?.progress === lastProgress) {
-                clearInterval(stallTimer);
-                try {
-                  wtProcess.kill();
-                } catch {
-                }
-                return prev.map(
-                  (t, idx) => idx === nextTaskIndex ? {
-                    ...t,
-                    status: "error",
-                    message: "No seeders found \u2014 try again later or use a direct source"
-                  } : t
-                );
-              }
-              lastProgress = current?.progress ?? -1;
-              return prev;
-            });
-          }, 75e3);
-          return;
-        }
-        if (!streamUrl) {
-          throw new Error("No stream or torrent found");
-        }
-        if (!fs4.existsSync(outDir)) fs4.mkdirSync(outDir, { recursive: true });
-        const filename = path3.join(outDir, `${safeTitle}_Ep${task.episodeNumber}.mp4`);
-        const hasFfmpeg = (() => {
-          try {
-            const res = spawnSync("ffmpeg", ["-version"], { stdio: "pipe" });
-            return res.status === 0;
-          } catch {
-            return false;
-          }
-        })();
-        const hasYtDlp = (() => {
-          try {
-            const res = spawnSync("yt-dlp", ["--version"], { stdio: "pipe" });
-            return res.status === 0;
-          } catch {
-            return false;
-          }
-        })();
-        if (!hasFfmpeg && !hasYtDlp) {
-          throw new Error("Neither ffmpeg nor yt-dlp is installed. Please install ffmpeg or yt-dlp to download streams.");
-        }
-        let subFilename = "";
-        if (subUrl) {
-          try {
-            setDownloadQueue((prev) => prev.map(
-              (t, idx) => idx === nextTaskIndex ? { ...t, message: "Downloading subtitles..." } : t
-            ));
-            const subHeaders = {};
-            if (streamHeaders?.Referer) subHeaders["Referer"] = streamHeaders.Referer;
-            if (streamHeaders?.["User-Agent"]) subHeaders["User-Agent"] = streamHeaders["User-Agent"];
-            const subRes = await fetch(subUrl, {
-              headers: subHeaders,
-              signal: AbortSignal.timeout(1e4)
-            });
-            if (subRes.ok) {
-              const vttContent = await subRes.text();
-              if (vttContent && (vttContent.includes("WEBVTT") || vttContent.includes("-->"))) {
-                subFilename = path3.join(outDir, `${safeTitle}_Ep${task.episodeNumber}.vtt`);
-                fs4.writeFileSync(subFilename, vttContent, "utf8");
-              }
-            }
-          } catch {
-          }
-        }
-        if (hasFfmpeg) {
-          setDownloadQueue((prev) => prev.map(
-            (t, idx) => idx === nextTaskIndex ? { ...t, message: "Downloading via FFmpeg..." } : t
-          ));
-          const ffmpegArgs = ["-y"];
-          ffmpegArgs.push(
-            "-allowed_extensions",
-            "ALL",
-            "-allowed_segment_extensions",
-            "ALL",
-            "-extension_picky",
-            "0"
-          );
-          let customHeaders = "";
-          if (streamHeaders?.Referer) {
-            customHeaders += `Referer: ${streamHeaders.Referer}\r
-`;
-          }
-          if (streamHeaders?.["User-Agent"] || streamHeaders?.["user-agent"]) {
-            customHeaders += `User-Agent: ${streamHeaders["User-Agent"] || streamHeaders["user-agent"]}\r
-`;
-          } else {
-            customHeaders += "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36\r\n";
-          }
-          ffmpegArgs.push("-headers", customHeaders);
-          if (subFilename && fs4.existsSync(subFilename)) {
-            ffmpegArgs.push(
-              "-i",
-              streamUrl,
-              "-i",
-              subFilename,
-              "-c:v",
-              "copy",
-              "-c:a",
-              "copy",
-              "-c:s",
-              "mov_text",
-              "-metadata:s:s:0",
-              "language=eng",
-              "-bsf:a",
-              "aac_adtstoasc",
-              "-progress",
-              "pipe:1",
-              "-nostats",
-              filename
-            );
-          } else {
-            ffmpegArgs.push(
-              "-i",
-              streamUrl,
-              "-c",
-              "copy",
-              "-bsf:a",
-              "aac_adtstoasc",
-              "-progress",
-              "pipe:1",
-              "-nostats",
-              filename
-            );
-          }
-          const ffmpegProc = spawn("ffmpeg", ffmpegArgs);
-          let durationUs = 0;
-          ffmpegProc.stderr.on("data", (data) => {
-            const output = data.toString();
-            if (!durationUs) {
-              const durMatch = output.match(/Duration: (\d{2}):(\d{2}):(\d{2})\.(\d{2})/);
-              if (durMatch) {
-                const h = parseInt(durMatch[1]);
-                const m = parseInt(durMatch[2]);
-                const s = parseInt(durMatch[3]);
-                durationUs = (h * 3600 + m * 60 + s) * 1e6;
-              }
-            }
-          });
-          ffmpegProc.stdout.on("data", (data) => {
-            const output = data.toString();
-            const timeMatch = output.match(/out_time_us=(\d+)/);
-            const speedMatch = output.match(/speed=\s*([0-9.]+x)/);
-            const speed = speedMatch ? speedMatch[1] : "";
-            if (timeMatch) {
-              const timeUs = parseInt(timeMatch[1]);
-              if (durationUs > 0) {
-                const progress = Math.min(100, Math.max(0, Math.floor(timeUs / durationUs * 100)));
-                setDownloadQueue((prev) => prev.map(
-                  (t, idx) => idx === nextTaskIndex ? {
-                    ...t,
-                    progress,
-                    message: speed ? `Downloading (${speed})...` : "Downloading..."
-                  } : t
-                ));
-              } else {
-                const timeSec = Math.floor(timeUs / 1e6);
-                const min = Math.floor(timeSec / 60);
-                const sec = timeSec % 60;
-                setDownloadQueue((prev) => prev.map(
-                  (t, idx) => idx === nextTaskIndex ? {
-                    ...t,
-                    message: `Downloaded ${min}m${sec}s${speed ? ` (${speed})` : ""}...`
-                  } : t
-                ));
-              }
-            }
-          });
-          ffmpegProc.on("close", (code) => {
-            setDownloadQueue((prev) => prev.map(
-              (t, idx) => idx === nextTaskIndex ? {
-                ...t,
-                status: code === 0 ? "completed" : "error",
-                message: code === 0 ? "Completed" : `FFmpeg error (exit ${code})`,
-                progress: code === 0 ? 100 : t.progress
-              } : t
-            ));
-          });
-          ffmpegProc.on("error", (err) => {
-            setDownloadQueue((prev) => prev.map(
-              (t, idx) => idx === nextTaskIndex ? {
-                ...t,
-                status: "error",
-                message: `Failed to launch ffmpeg: ${err.message}`
-              } : t
-            ));
-          });
-        } else {
-          setDownloadQueue((prev) => prev.map(
-            (t, idx) => idx === nextTaskIndex ? { ...t, message: "Downloading via yt-dlp..." } : t
-          ));
-          const ytdlpArgs = [
-            "--no-playlist",
-            "--downloader-args",
-            "ffmpeg_i:-extension_picky 0 -allowed_extensions ALL -allowed_segment_extensions ALL",
-            streamUrl,
-            "-o",
-            filename
-          ];
-          if (streamHeaders?.Referer) {
-            ytdlpArgs.push("--referer", streamHeaders.Referer);
-          }
-          ytdlpArgs.push(
-            "--add-header",
-            "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-          );
-          const ytdlpProc = spawn("yt-dlp", ytdlpArgs);
-          ytdlpProc.stdout.on("data", (data) => {
-            const output = data.toString();
-            const pctMatch = output.match(/(\d+(?:\.\d+)?)%/);
-            const speedMatch = output.match(/at\s+([0-9.]+[KMG]i?B\/s)/);
-            if (pctMatch) {
-              const progress = Math.min(100, Math.floor(parseFloat(pctMatch[1])));
-              const speed = speedMatch ? speedMatch[1] : "";
-              setDownloadQueue((prev) => prev.map(
-                (t, idx) => idx === nextTaskIndex ? {
-                  ...t,
-                  progress,
-                  message: speed ? `Downloading (${speed})...` : "Downloading..."
-                } : t
-              ));
-            }
-          });
-          ytdlpProc.on("close", (code) => {
-            setDownloadQueue((prev) => prev.map(
-              (t, idx) => idx === nextTaskIndex ? {
-                ...t,
-                status: code === 0 ? "completed" : "error",
-                message: code === 0 ? "Completed" : `yt-dlp error (exit ${code})`,
-                progress: code === 0 ? 100 : t.progress
-              } : t
-            ));
-          });
-          ytdlpProc.on("error", (err) => {
-            setDownloadQueue((prev) => prev.map(
-              (t, idx) => idx === nextTaskIndex ? {
-                ...t,
-                status: "error",
-                message: `Failed to launch yt-dlp: ${err.message}`
-              } : t
-            ));
-          });
-        }
-      } catch (err) {
-        setDownloadQueue((prev) => prev.map(
-          (t, idx) => idx === nextTaskIndex ? {
-            ...t,
-            status: "error",
-            message: err.message
-          } : t
-        ));
-      }
-    };
-    startDownload();
-  }, [downloadQueue, audioType]);
-  const getAnimeItemTitle = (a) => {
-    if (typeof a.name === "string" && a.name.trim()) return a.name;
-    if (typeof a.title === "string" && a.title.trim()) return a.title;
-    if (a.title && typeof a.title === "object") {
-      return a.title.english || a.title.romaji || a.title.userPreferred || a.title.native || "";
-    }
-    if (typeof a.jname === "string" && a.jname.trim()) return a.jname;
-    return "Untitled";
-  };
-  const animeItems = animes.map((a) => {
-    const title = getAnimeItemTitle(a);
-    const subCount = a.episodes?.sub ?? (typeof a.episodes === "number" ? a.episodes : 0);
-    const dubCount = a.episodes?.dub ?? 0;
-    return {
-      id: a.id,
-      label: title,
-      badge: a.episodes ? `sub ${subCount} / dub ${dubCount}` : void 0,
-      imageUrl: a.poster || a.artwork || void 0
-    };
   });
-  const browseAnimeItems = browseAnimes.map((a) => {
-    const title = getAnimeItemTitle(a);
-    const subCount = a.episodes?.sub ?? (typeof a.episodes === "number" ? a.episodes : 0);
-    return {
-      id: a.id,
-      label: title,
-      badge: a.averageScore ? `\u2605 ${a.averageScore}%` : a.format || (a.episodes ? `sub ${subCount}` : void 0),
-      imageUrl: a.poster || a.artwork || void 0
-    };
-  });
-  const browseCategoryItems = [
-    { value: "trending", label: "Trending Now", icon: "[\u{1F525}]" },
-    { value: "popular-season", label: "Popular This Season", icon: "[\u{1F338}]" },
-    { value: "top-rated", label: "Top Rated", icon: "[\u2B50]" },
-    { value: "airing", label: "Currently Airing", icon: "[\u{1F4FA}]" },
-    { value: "upcoming", label: "Upcoming", icon: "[\u{1F4C5}]" },
-    { value: "movies", label: "Movies", icon: "[\u{1F3AC}]" },
-    { value: "genre", label: "By Genre", icon: "[\u{1F3F7}\uFE0F]" },
-    { value: "season", label: "By Season and Year", icon: "[\u{1F342}]" },
-    { value: "surprise", label: "Surprise Me", icon: "[\u{1F3B2}]" }
-  ];
-  const seasonOptions = [
-    { value: "SPRING-2026", label: "Spring 2026 (Current)", icon: "[\u{1F338}]" },
-    { value: "WINTER-2026", label: "Winter 2026", icon: "[\u2744\uFE0F]" },
-    { value: "FALL-2025", label: "Fall 2025", icon: "[\u{1F342}]" },
-    { value: "SUMMER-2025", label: "Summer 2025", icon: "[\u2600\uFE0F]" },
-    { value: "SPRING-2025", label: "Spring 2025", icon: "[\u{1F338}]" },
-    { value: "WINTER-2025", label: "Winter 2025", icon: "[\u2744\uFE0F]" },
-    { value: "FALL-2024", label: "Fall 2024", icon: "[\u{1F342}]" },
-    { value: "SUMMER-2024", label: "Summer 2024", icon: "[\u2600\uFE0F]" },
-    { value: "SPRING-2024", label: "Spring 2024", icon: "[\u{1F338}]" },
-    { value: "WINTER-2024", label: "Winter 2024", icon: "[\u2744\uFE0F]" }
-  ];
-  const epCount = episodes.length || animeInfo?.episodes?.sub?.length || animeInfo?.episodes?.dub?.length || animeInfo?.totalEpisodes || animeInfo?.stats?.episodes?.sub || (animeInfo ? 1 : 0);
-  const audioOptions = [
-    {
-      value: "sub",
-      label: "Japanese (Subbed)",
-      badge: `${epCount} episodes`
-    },
-    {
-      value: "dub",
-      label: "English (Dubbed)",
-      badge: `${epCount} episodes`
-    }
-  ];
-  const episodeItems = episodes.map((e, idx) => ({
-    id: e.id || e.episodeId,
-    episodeId: e.episodeId || e.id,
-    // Use original index + 1 as episode number if number is missing/0
-    number: e.number || idx + 1,
-    title: e.title
-  })).filter((ep, idx, arr) => arr.findIndex((e) => e.number === ep.number) === idx).sort((a, b) => a.number - b.number).map((e) => ({
-    id: e.id,
-    episodeId: e.episodeId,
-    number: e.number,
-    label: `Episode ${e.number}${e.title && !e.title.includes("Episode") ? `: ${e.title}` : ""}`
+  const overlaysActive = showPalette || showHelp;
+  const activeDownloads = downloadQueue.filter((t) => t.status === "pending" || t.status === "downloading").length;
+  const searchListItems = searchResults.map((a) => ({
+    id: a.id,
+    label: getAnimeDisplayTitle(a),
+    badge: a.averageScore ? `\u2605 ${a.averageScore}%` : a.format || void 0,
+    imageUrl: a.poster || a.artwork,
+    meta: a
   }));
-  const historyItems = history.filter((h) => {
-    if (!h || !h.id || !h.title) return false;
-    if (String(h.id).includes("undefined") || String(h.title).includes("undefined")) return false;
-    if (typeof h.title === "string" && h.title.trim() === "") return false;
-    if (typeof h.id === "string" && h.id.trim() === "") return false;
-    return true;
-  }).map((h) => {
-    const progress = getWatchProgress(h.id, h.episode);
-    const percentage = progress ? Math.round(getWatchPercentage(progress.watchTime, progress.duration)) : 0;
-    const almostDone = percentage >= 97;
-    const progressStr = percentage > 0 ? almostDone ? " - Almost done!" : ` \u2022 ${percentage}%` : "";
-    const titleStr = typeof h.title === "string" ? h.title : String(h.title?.english || h.title?.romaji || h.title || "Untitled");
+  const browseListItems = browseAnimes.map((a) => ({
+    id: a.id,
+    label: getAnimeDisplayTitle(a),
+    badge: a.averageScore ? `\u2605 ${a.averageScore}%` : a.format || void 0,
+    imageUrl: a.poster || a.artwork,
+    meta: a
+  }));
+  const historyListItems = history.map((h) => {
+    const prog = getWatchProgress(h.id, h.episode);
+    const pct = prog ? getWatchPercentage(prog.watchTime, prog.duration) : 0;
     return {
-      id: String(h.id),
-      value: String(h.id),
-      label: titleStr,
-      badge: `Ep ${h.episode} \u2022 ${String(h.category || "").toUpperCase()}${progressStr}`,
-      icon: almostDone ? "[*]" : void 0
+      id: h.id,
+      value: h.id,
+      label: h.title,
+      badge: `Ep ${h.episode} \xB7 ${h.category.toUpperCase()}${pct > 0 ? ` \xB7 ${pct}%` : ""}`
     };
   });
-  const profileMenuItems = [
-    { value: "sync", label: "Sync History", icon: "[~]" },
-    { value: "logout", label: "Logout", icon: "[X]" },
-    { value: "back", label: "Back to Menu", icon: "[<]" }
-  ];
-  const handleProfileAction = useCallback(async (item) => {
-    if (item.value === "logout") {
-      handleLogout();
-    } else if (item.value === "sync") {
-      setStatus({ message: "Syncing with cloud...", type: "info", loading: true });
-      const result = await mergeCloudHistory();
-      setHistory(getHistory());
-      setStatus({ message: result.message, type: result.added > 0 ? "success" : "info", loading: false });
-    } else {
-      goBack();
-    }
-  }, [handleLogout, goBack]);
+  const myListItems = myList.map((m) => ({
+    id: m.id,
+    value: m.id,
+    label: m.title,
+    badge: [m.format, m.year].filter(Boolean).join(" \xB7 "),
+    imageUrl: m.poster
+  }));
   if (isExiting) {
-    return /* @__PURE__ */ React.createElement(Box, { flexDirection: "column", padding: 1, alignItems: "center" }, /* @__PURE__ */ React.createElement(Banner, { phase: bannerPhase }), /* @__PURE__ */ React.createElement(Box, { marginTop: 2, justifyContent: "center" }, /* @__PURE__ */ React.createElement(ExitAnimation, { onDone: () => process.exit(0) })));
+    return /* @__PURE__ */ React17.createElement(Box17, { flexDirection: "column", paddingX: 1, height: layout.rows, justifyContent: "center", alignItems: "center" }, /* @__PURE__ */ React17.createElement(ExitSplash, { animations: settings.animations, onDone: () => exit() }));
   }
-  return /* @__PURE__ */ React.createElement(Box, { flexDirection: "column", padding: 1, alignItems: "center" }, /* @__PURE__ */ React.createElement(Banner, { phase: bannerPhase }), showWelcome && screen === "main-menu" && /* @__PURE__ */ React.createElement(Box, { marginBottom: 1, justifyContent: "center", width: "100%" }, /* @__PURE__ */ React.createElement(
-    ScrollingWelcome,
+  return /* @__PURE__ */ React17.createElement(Box17, { flexDirection: "column", paddingX: 1, height: Math.max(12, layout.rows - 1) }, /* @__PURE__ */ React17.createElement(Box17, { flexShrink: 0 }, /* @__PURE__ */ React17.createElement(
+    CockpitHeader,
     {
-      text: "~ Youkoso! Welcome to NyAnime CLI! ~",
-      onComplete: () => setShowWelcome(false)
+      sectionTitle: getSectionTitle(screen, animeInfo),
+      layout,
+      loggedIn,
+      username,
+      activeDownloads,
+      version,
+      animations: settings.animations,
+      isHome: screen === "home",
+      onBack: screen !== "home" ? goBack : void 0,
+      onSearch: screen !== "search" ? () => switchTab("search") : void 0,
+      onOpenHelp: () => setShowHelp((v) => !v)
     }
-  )), screen === "playing" && /* @__PURE__ */ React.createElement(Box, { flexDirection: "column", alignItems: "center", marginTop: 1 }, /* @__PURE__ */ React.createElement(Box, { borderStyle: "round", borderColor: theme.cyan, padding: 1, flexDirection: "column", alignItems: "center" }, /* @__PURE__ */ React.createElement(Text, { color: theme.yellow, bold: true }, "Now Playing"), /* @__PURE__ */ React.createElement(Text, { color: theme.white }, selectedAnime?.label), /* @__PURE__ */ React.createElement(Text, { color: theme.white }, "Episode ", playingEpisode?.number), /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray }, "Provider: ", playingProviders[playingProviderIndex]?.name)), /* @__PURE__ */ React.createElement(Box, { marginTop: 1 }, /* @__PURE__ */ React.createElement(
-    SelectList,
+  )), showPalette ? /* @__PURE__ */ React17.createElement(Box17, { justifyContent: "center", marginY: 1 }, /* @__PURE__ */ React17.createElement(
+    CommandPalette,
     {
-      items: [
-        { label: playingPaused ? "\u25B6 Resume Player" : "\u23F8 Pause Player", value: "pause" },
-        { label: "\u23ED Next Episode", value: "next" },
-        { label: "\u23EE Previous Episode", value: "prev" },
-        { label: "\u2B07 Download Episode", value: "download" },
-        { label: "\u2699 Switch Provider", value: "provider" },
-        { label: "\u21A9 Back to Episodes", value: "back" }
-      ],
-      onSelect: (i) => {
-        if (i.value === "pause") {
-          togglePause();
-        } else if (i.value === "back") {
-          stopActivePlayer();
-          setScreen("episode-select");
-        } else if (i.value === "next") {
-          stopActivePlayer();
-          const nextEp = episodes.find((e) => e.number === (playingEpisode?.number || 0) + 1);
-          if (nextEp) handleEpisodeSelect(nextEp);
-        } else if (i.value === "prev") {
-          stopActivePlayer();
-          const prevEp = episodes.find((e) => e.number === (playingEpisode?.number || 0) - 1);
-          if (prevEp) handleEpisodeSelect(prevEp);
-        } else if (i.value === "download") {
-          if (playingEpisode) handleEpisodeAction("d", playingEpisode);
-          setStatus({ message: "Added to download queue!", type: "success" });
-        } else if (i.value === "provider") {
-          stopActivePlayer();
-          const nextIndex = (playingProviderIndex + 1) % playingProviders.length;
-          setPlayingProviderIndex(nextIndex);
-          playProvider(playingProviders[nextIndex]);
+      width: layout.contentWidth,
+      onExecute: executePaletteCommand,
+      onClose: () => setShowPalette(false)
+    }
+  )) : null, showHelp ? /* @__PURE__ */ React17.createElement(Box17, { justifyContent: "center", marginY: 1 }, /* @__PURE__ */ React17.createElement(HelpOverlay, { width: layout.contentWidth, onClose: () => setShowHelp(false) })) : null, !overlaysActive ? /* @__PURE__ */ React17.createElement(Box17, { marginTop: 0, flexGrow: 1, flexShrink: 1, flexDirection: "column", overflow: "hidden" }, screen === "home" && /* @__PURE__ */ React17.createElement(
+    HomeHubScreen,
+    {
+      layout,
+      history,
+      trending: trendingFeed,
+      loadingFeed,
+      showInspectorDrawer,
+      isFocused: !overlaysActive,
+      settings,
+      loggedIn,
+      username,
+      activeDownloads,
+      isInMyListFn: isInMyList,
+      onSelectAnime: (item) => openAnimeWorkspace(item),
+      onResumeHistory: handleResumeHistory,
+      onQuickAction: (act) => {
+        if (act === "random") handleRandomAnime();
+        else if (act === "search") switchTab("search");
+        else if (act === "browse") switchTab("browse");
+        else if (act === "continue") switchTab("continue");
+        else if (act === "mylist") switchTab("mylist");
+        else if (act === "downloads") switchTab("downloads");
+        else if (act === "profile") switchTab("profile");
+        else if (act === "settings") switchTab("settings");
+        else if (act === "help") setShowHelp(true);
+        else if (act === "quit") handleCleanExit();
+      },
+      onToggleMyListItem: toggleMyListItem
+    }
+  ), screen === "search" && /* @__PURE__ */ React17.createElement(
+    SearchScreen,
+    {
+      layout,
+      initialQuery,
+      results: searchListItems,
+      searching,
+      searchError,
+      isFocused: !overlaysActive,
+      showInspectorDrawer,
+      isInMyListFn: isInMyList,
+      onSearch: handleSearch,
+      onSelectAnime: (item) => openAnimeWorkspace(item),
+      onToggleMyListItem: toggleMyListItem,
+      onBack: goBack,
+      onInputFocusChange: setIsTyping
+    }
+  ), screen === "browse-category" && /* @__PURE__ */ React17.createElement(
+    SelectableList,
+    {
+      items: BROWSE_CATEGORIES,
+      onSelect: async (item) => {
+        const cat = item.value || "trending";
+        setBrowseCategoryTitle(item.label);
+        if (cat === "surprise") {
+          handleRandomAnime();
+        } else if (cat === "genre") {
+          setStatus({ message: "Loading genres\u2026", type: "info", loading: true });
+          try {
+            const data = await getJson("/api/aniwatch?action=genres");
+            setGenresList(data?.genres || []);
+            setBrowseSource(data?.provider || "auto");
+            navigate("browse-genre");
+            setStatus({ message: "Select a genre", type: "info", loading: false });
+          } catch (e) {
+            setStatus({ message: e.message, type: "error", loading: false });
+          }
+        } else if (cat === "season") {
+          navigate("browse-season");
+        } else {
+          fetchBrowse(cat, { page: 1 });
         }
       },
-      color: theme.pink
-    }
-  ))), screen === "main-menu" && !showWelcome && /* @__PURE__ */ React.createElement(Box, { flexDirection: "column", width: Math.min(55, termSize.cols - 4), alignItems: "center" }, loggedIn ? /* @__PURE__ */ React.createElement(Box, { marginBottom: 1, borderStyle: "round", borderColor: theme.purple, paddingX: 2, paddingY: 0, width: Math.min(55, termSize.cols - 4) }, /* @__PURE__ */ React.createElement(Text, { color: theme.cyan }, "Okaeri, "), /* @__PURE__ */ React.createElement(ShimmerText, { text: username, speed: 150 }), /* @__PURE__ */ React.createElement(Text, { color: theme.cyan }, "!")) : /* @__PURE__ */ React.createElement(Box, { marginBottom: 1, borderStyle: "round", borderColor: theme.purple, paddingX: 2, paddingY: 0, width: Math.min(55, termSize.cols - 4) }, /* @__PURE__ */ React.createElement(WaveText, { text: "Irasshaimase! Sign in for all features", colors: [theme.purple, theme.blue, theme.pink, theme.cyan], speed: 150 })), /* @__PURE__ */ React.createElement(
-    SelectList,
-    {
-      items: loggedIn ? loggedInMenuItems : loggedOutMenuItems,
-      onSelect: handleMenuSelect,
-      color: theme.cyan,
-      showBorder: true
-    }
-  )), screen === "browse-category" && /* @__PURE__ */ React.createElement(
-    SelectList,
-    {
-      items: browseCategoryItems,
-      onSelect: handleBrowseCategorySelect,
       onBack: goBack,
-      title: "[B] Browse Anime",
-      color: theme.purple
+      title: `${GLYPHS.bullet} Browse Catalog`,
+      subtitle: "Select a feed, genre, or season",
+      accentColor: theme.violet,
+      width: layout.contentWidth,
+      maxRows: layout.listRows,
+      focused: !overlaysActive,
+      enableFilter: false
     }
-  ), screen === "browse-genre" && /* @__PURE__ */ React.createElement(
-    SelectList,
+  ), screen === "browse-genre" && /* @__PURE__ */ React17.createElement(
+    SelectableList,
     {
-      items: genresList.map((g) => ({ value: g, label: g, icon: "[\u{1F3F7}\uFE0F]" })),
-      onSelect: handleBrowseGenreSelect,
+      items: genresList.map((g) => ({ value: g, label: g, icon: GLYPHS.bullet })),
+      onSelect: (item) => {
+        const g = item.value || item.label;
+        setBrowseGenre(g);
+        setBrowseCategoryTitle(`Genre: ${g}`);
+        fetchBrowse("genre", { genre: g, sort: "popularity", page: 1 });
+      },
       onBack: goBack,
-      title: `[\u{1F3F7}\uFE0F] Browse by Genre [Source: ${browseSource}]`,
-      color: theme.pink
+      title: `Browse by Genre (${browseSource || "auto"})`,
+      accentColor: theme.sakura,
+      width: layout.contentWidth,
+      maxRows: layout.listRows,
+      focused: !overlaysActive,
+      onFilterFocusChange: setIsTyping
     }
-  ), screen === "browse-season" && /* @__PURE__ */ React.createElement(
-    SelectList,
+  ), screen === "browse-season" && /* @__PURE__ */ React17.createElement(
+    SelectableList,
     {
-      items: seasonOptions,
-      onSelect: handleBrowseSeasonSelect,
+      items: SEASON_OPTIONS,
+      onSelect: (item) => {
+        const [s, yStr] = (item.value || "SPRING-2026").split("-");
+        const y = parseInt(yStr, 10) || 2026;
+        setBrowseSeason(s);
+        setBrowseYear(y);
+        setBrowseCategoryTitle(`${s} ${y}`);
+        fetchBrowse("season", { season: s, year: y, page: 1 });
+      },
       onBack: goBack,
-      title: "[\u{1F342}] Select Season & Year",
-      color: theme.yellow
+      title: "Select Season & Year",
+      accentColor: theme.amber,
+      width: layout.contentWidth,
+      maxRows: layout.listRows,
+      focused: !overlaysActive,
+      enableFilter: false
     }
-  ), screen === "browse-results" && /* @__PURE__ */ React.createElement(
-    SelectList,
+  ), screen === "browse-results" && /* @__PURE__ */ React17.createElement(
+    BrowseResultsScreen,
     {
-      items: browseAnimeItems,
-      onSelect: handleAnimeSelect,
-      onBack: goBack,
-      onPageNext: handleBrowsePageNext,
-      onPagePrev: handleBrowsePagePrev,
-      onSortToggle: browseCategory === "genre" ? handleBrowseSortToggle : void 0,
-      title: `[Browse: ${browseCategory === "genre" ? `${browseGenre} (${browseSort})` : browseCategory === "season" ? `${browseSeason} ${browseYear}` : browseCategoryTitle}] (Page ${browsePage}) [Source: ${browseSource}]`,
-      color: theme.purple,
-      showArtwork: true
+      layout,
+      title: browseCategoryTitle,
+      items: browseListItems,
+      page: browsePage,
+      source: browseSource,
+      canSort: browseCategory === "genre",
+      isFocused: !overlaysActive,
+      showInspectorDrawer,
+      isInMyListFn: isInMyList,
+      onSelectAnime: (item) => openAnimeWorkspace(item),
+      onNextPage: () => fetchBrowse(browseCategory, { page: browsePage + 1 }),
+      onPrevPage: () => browsePage > 1 && fetchBrowse(browseCategory, { page: browsePage - 1 }),
+      onSortToggle: () => {
+        const sorts = ["popularity", "score", "trending", "title"];
+        const next = sorts[(sorts.indexOf(browseSort) + 1) % sorts.length];
+        setBrowseSort(next);
+        fetchBrowse("genre", { genre: browseGenre, sort: next, page: 1 });
+      },
+      onToggleMyListItem: toggleMyListItem,
+      onBack: goBack
     }
-  ), screen === "search" && /* @__PURE__ */ React.createElement(
-    InputBox,
+  ), screen === "anime-workspace" && animeInfo && /* @__PURE__ */ React17.createElement(
+    AnimeWorkspaceScreen,
     {
-      label: "[S] Search Anime",
-      onSubmit: handleSearch,
-      onCancel: goBack,
-      placeholder: "Type anime name...",
-      color: theme.purple
-    }
-  ), screen === "anime-select" && /* @__PURE__ */ React.createElement(
-    SelectList,
-    {
-      items: animeItems,
-      onSelect: handleAnimeSelect,
-      onBack: goBack,
-      title: "[>] Select Anime",
-      color: theme.purple,
-      showArtwork: true
-    }
-  ), screen === "continue" && /* @__PURE__ */ React.createElement(
-    SelectList,
-    {
-      items: historyItems,
-      onSelect: handleHistorySelect,
-      onBack: goBack,
-      title: "[>] Continue Watching",
-      color: theme.success,
-      showArtwork: true
-    }
-  ), screen === "anime-details" && animeInfo && /* @__PURE__ */ React.createElement(
-    AnimeDetailsView,
-    {
+      layout,
       animeInfo,
+      audioType,
       history,
-      onWatch: handleWatchFromDetails,
-      onDownload: handleDownloadFromDetails,
-      onPlayTrailer: handlePlayTrailer,
-      onToggleMyList: handleToggleMyList,
-      isInList: isInMyList(animeInfo?.id),
-      onBack: goBack,
-      termSize
-    }
-  ), screen === "audio-select" && /* @__PURE__ */ React.createElement(Box, { flexDirection: "column" }, /* @__PURE__ */ React.createElement(Text, { color: theme.pink, bold: true }, "\u{1F4FA} ", selectedAnime?.label || "Anime"), /* @__PURE__ */ React.createElement(Box, { marginTop: 1 }, /* @__PURE__ */ React.createElement(
-    SelectList,
-    {
-      items: audioOptions,
-      onSelect: handleAudioSelect,
-      onBack: goBack,
-      title: "\u{1F50A} Select Audio Type",
-      color: theme.cyan
-    }
-  ))), screen === "episode-select" && /* @__PURE__ */ React.createElement(Box, { flexDirection: "column" }, /* @__PURE__ */ React.createElement(Text, { color: theme.pink, bold: true }, isDownloadMode ? "\u{1F4E5}" : "\u{1F4FA}", " ", selectedAnime?.label || "Anime", " ", /* @__PURE__ */ React.createElement(Text, { color: theme.cyan }, "(", audioType.toUpperCase(), ")")), /* @__PURE__ */ React.createElement(Box, { marginTop: 1 }, /* @__PURE__ */ React.createElement(
-    SelectList,
-    {
-      items: episodeItems,
-      onSelect: (item) => isDownloadMode ? handleEpisodeAction("d", item) : handleEpisodeSelect(item),
-      onAction: handleEpisodeAction,
-      onBack: goBack,
-      title: isDownloadMode ? `\u{1F4E5} Select Episode to Download (${episodeItems.length} total)` : `\u{1F4CB} Select Episode (${episodeItems.length} total)`,
-      color: isDownloadMode ? theme.cyan : theme.blue,
-      showNumbers: false,
-      enableSearch: episodeItems.length > 20
-    }
-  ))), screen === "downloading" && /* @__PURE__ */ React.createElement(Box, { flexDirection: "column", paddingX: 2, paddingY: 1, borderStyle: "round", borderColor: theme.cyan, width: Math.min(70, termSize.cols - 4) }, /* @__PURE__ */ React.createElement(Text, { color: theme.pink, bold: true }, "\u{1F4E5} Downloads"), /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray }, "\u2500".repeat(60)), downloadQueue.length === 0 ? /* @__PURE__ */ React.createElement(Text, { color: theme.lightGray }, "Queue is empty.") : downloadQueue.map((t, idx) => {
-    const pBar = "\u2588".repeat(Math.floor(t.progress / 5)) + "\u2591".repeat(20 - Math.floor(t.progress / 5));
-    let statusColor = theme.lightGray;
-    let icon = "\u23F3";
-    if (t.status === "downloading") {
-      statusColor = theme.cyan;
-      icon = "\u2B07\uFE0F ";
-    } else if (t.status === "completed") {
-      statusColor = theme.green;
-      icon = "\u2705";
-    } else if (t.status === "error") {
-      statusColor = theme.red;
-      icon = "\u274C";
-    }
-    return /* @__PURE__ */ React.createElement(Box, { key: idx, flexDirection: "column", marginBottom: 1 }, /* @__PURE__ */ React.createElement(Text, { color: statusColor, bold: true }, icon, " ", t.animeTitle, " - Ep ", t.episodeNumber, " ", /* @__PURE__ */ React.createElement(Text, { dimColor: true }, "(", t.progress, "%)")), /* @__PURE__ */ React.createElement(Text, { color: theme.purple }, pBar, " ", /* @__PURE__ */ React.createElement(Text, { dimColor: true }, t.message)));
-  }), /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray }, "\u2500".repeat(60)), /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray }, "Press 'b' to go back | 'c' to clear finished"), /* @__PURE__ */ React.createElement(ScreenBackHandler, { onBack: goBack, onClear: () => setDownloadQueue((prev) => prev.filter((t) => t.status === "downloading" || t.status === "pending")) })), screen === "auto-advance" && autoAdvanceData && /* @__PURE__ */ React.createElement(Box, { flexDirection: "column" }, /* @__PURE__ */ React.createElement(Text, { color: theme.pink, bold: true }, "\u{1F4FA} ", selectedAnime?.label || "Anime", " ", /* @__PURE__ */ React.createElement(Text, { color: theme.cyan }, "(", audioType.toUpperCase(), ")")), /* @__PURE__ */ React.createElement(Box, { marginTop: 1 }, /* @__PURE__ */ React.createElement(
-    SelectList,
-    {
-      items: [
-        { label: `Resume Episode ${autoAdvanceData.currentEpisode.number} (${autoAdvanceData.percentage}%)`, value: "resume", episodeId: autoAdvanceData.currentEpisode.episodeId, number: autoAdvanceData.currentEpisode.number },
-        { label: `Start Next Episode ${autoAdvanceData.nextEpisode.number}`, value: "next", episodeId: autoAdvanceData.nextEpisode.episodeId, number: autoAdvanceData.nextEpisode.number }
-      ],
-      onSelect: (item) => handleEpisodeSelect(item),
-      onBack: goBack,
-      title: `\u23ED\uFE0F Continue Watching?`,
-      color: theme.cyan,
-      showNumbers: true,
-      enableSearch: false
-    }
-  ))), screen === "login-waiting" && /* @__PURE__ */ React.createElement(Box, { flexDirection: "column", width: Math.min(55, termSize.cols - 4) }, /* @__PURE__ */ React.createElement(Box, { borderStyle: "round", borderColor: theme.purple, paddingX: 2, paddingY: 1, flexDirection: "column" }, /* @__PURE__ */ React.createElement(Text, { color: theme.purple, bold: true }, "[L] Login to NyAnime"), /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray }, "\u2500".repeat(45)), /* @__PURE__ */ React.createElement(Text, { color: theme.lightGray }, "1. Open in browser:"), /* @__PURE__ */ React.createElement(Text, { color: theme.yellow }, "   http://localhost:8080/"), /* @__PURE__ */ React.createElement(Text, { color: theme.lightGray }, "2. Sign in or Authorize ny-cli"), /* @__PURE__ */ React.createElement(Text, { color: theme.lightGray }, "3. Return to terminal when done"), /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray }, "\u2500".repeat(45)), /* @__PURE__ */ React.createElement(Text, { color: theme.cyan }, "Waiting for authorization..."))), screen === "profile" && /* @__PURE__ */ React.createElement(Box, { flexDirection: termSize.cols < 70 ? "column" : "row", gap: 2 }, userPhotoUrl ? /* @__PURE__ */ React.createElement(Box, { width: 18, height: 14 }, /* @__PURE__ */ React.createElement(AnimeArtwork, { title: "", imageUrl: userPhotoUrl, width: 18, height: 14 })) : /* @__PURE__ */ React.createElement(Box, { borderStyle: "round", borderColor: theme.purple, width: 16, height: 12, justifyContent: "center", alignItems: "center" }, /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray }, "[No Photo]")), /* @__PURE__ */ React.createElement(Box, { flexDirection: "column", width: Math.min(50, termSize.cols - 4) }, /* @__PURE__ */ React.createElement(Box, { borderStyle: "round", borderColor: theme.purple, paddingX: 2, paddingY: 1, flexDirection: "column" }, /* @__PURE__ */ React.createElement(Text, { color: theme.purple, bold: true }, "[P] ", username), /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray }, "\u2500".repeat(35)), /* @__PURE__ */ React.createElement(Text, { color: theme.lightGray }, "UID: ", /* @__PURE__ */ React.createElement(Text, { color: theme.cyan }, getToken().substring(0, 12), "...")), syncMessage ? /* @__PURE__ */ React.createElement(Text, { color: theme.cyan }, syncMessage) : null), /* @__PURE__ */ React.createElement(Box, { marginTop: 1 }, /* @__PURE__ */ React.createElement(
-    SelectList,
-    {
-      items: profileMenuItems,
-      onSelect: handleProfileAction,
-      color: theme.purple,
-      showBorder: true
-    }
-  )))), screen === "settings" && /* @__PURE__ */ React.createElement(
-    SettingsScreen,
-    {
-      settings: appSettings,
-      onUpdate: (newSettings) => {
-        setAppSettings(newSettings);
-        saveSettings(newSettings);
+      settings,
+      inMyList: isInMyList(animeInfo.id),
+      isFocused: !overlaysActive,
+      onToggleAudio: () => setAudioType((a) => a === "sub" ? "dub" : "sub"),
+      onPlayEpisode: (ep) => playEpisode(ep),
+      onDownloadEpisode: (ep) => enqueueDownloads([ep]),
+      onDownloadAll: (eps) => enqueueDownloads(eps),
+      onToggleMyList: () => {
+        toggleMyListItem({
+          id: animeInfo.id,
+          label: getAnimeDisplayTitle(animeInfo),
+          imageUrl: animeInfo.poster,
+          meta: animeInfo
+        });
+      },
+      onPlayTrailer: () => {
+        const res = launchTrailer(animeInfo, settings);
+        setStatus({ message: res.message, type: res.ok ? "success" : "error", loading: false });
       },
       onBack: goBack
     }
-  ), screen === "help" && /* @__PURE__ */ React.createElement(Box, { flexDirection: "column", width: Math.min(55, termSize.cols - 4) }, /* @__PURE__ */ React.createElement(Box, { borderStyle: "round", borderColor: theme.blue, paddingX: 2, paddingY: 1, flexDirection: "column" }, /* @__PURE__ */ React.createElement(Text, { color: theme.blue, bold: true }, "[?] NY-CLI Help"), /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray }, "\u2500".repeat(45)), /* @__PURE__ */ React.createElement(Text, null, " "), /* @__PURE__ */ React.createElement(Text, { color: theme.cyan }, "USAGE:"), /* @__PURE__ */ React.createElement(Text, { color: theme.lightGray }, "  ny-cli              Interactive mode"), /* @__PURE__ */ React.createElement(Text, { color: theme.lightGray }, '  ny-cli "one piece"  Quick search'), /* @__PURE__ */ React.createElement(Text, null, " "), /* @__PURE__ */ React.createElement(Text, { color: theme.cyan }, "NAVIGATION:"), /* @__PURE__ */ React.createElement(Text, { color: theme.lightGray }, "  Up/Down or j/k  Navigate"), /* @__PURE__ */ React.createElement(Text, { color: theme.lightGray }, "  Enter           Select"), /* @__PURE__ */ React.createElement(Text, { color: theme.lightGray }, "  b or Left       Go back"), /* @__PURE__ */ React.createElement(Text, { color: theme.lightGray }, "  1-9             Quick select"), /* @__PURE__ */ React.createElement(Text, { color: theme.lightGray }, "  q               Quit"), /* @__PURE__ */ React.createElement(Text, null, " "), /* @__PURE__ */ React.createElement(Text, { color: theme.cyan }, "CLOUD SYNC:"), /* @__PURE__ */ React.createElement(Text, { color: theme.lightGray }, "  Login with your nyanime.qzz.io account"), /* @__PURE__ */ React.createElement(Text, { color: theme.lightGray }, "  to sync watch history across devices"), /* @__PURE__ */ React.createElement(Text, null, " "), /* @__PURE__ */ React.createElement(Text, { color: theme.cyan }, "PLAYER (mpv):"), /* @__PURE__ */ React.createElement(Text, { color: theme.lightGray }, "  Space  Play/Pause  |  f  Fullscreen"), /* @__PURE__ */ React.createElement(Text, { color: theme.lightGray }, "  Left/Right   Seek  |  q  Quit")), /* @__PURE__ */ React.createElement(Box, { marginTop: 1 }, /* @__PURE__ */ React.createElement(Text, { color: theme.dimGray }, "Press b or Left to go back")), /* @__PURE__ */ React.createElement(ScreenBackHandler, { onBack: goBack })), /* @__PURE__ */ React.createElement(Box, { marginTop: 1 }, /* @__PURE__ */ React.createElement(StatusBar, { ...status })));
-}
-function ScreenBackHandler({ onBack, onClear }) {
-  useInput((input, key) => {
-    if (input === "c" && onClear) {
-      onClear();
-      return;
-    }
-    if (key.escape || input === "b" || key.leftArrow || input === "q") {
-      if (input === "q") {
-        quitBus.emit("quit");
-        return;
+  ), screen === "playing" && /* @__PURE__ */ React17.createElement(
+    PlayingScreen,
+    {
+      layout,
+      animeTitle: getAnimeDisplayTitle(animeInfo) || selectedAnime?.label || "Anime",
+      episodeNumber: playingEp,
+      paused: playingPaused,
+      providers: playingProviders,
+      providerIndex: playingProviderIndex,
+      isFocused: !overlaysActive,
+      animations: settings.animations,
+      onAction: (act) => {
+        if (act === "back") {
+          stopChildProcess(playerProcRef.current);
+          goBack();
+        } else if (act === "pause") {
+          if (playerProcRef.current?.pid && process.platform !== "win32") {
+            try {
+              process.kill(playerProcRef.current.pid, playingPaused ? "SIGCONT" : "SIGSTOP");
+              setPlayingPaused((p) => !p);
+            } catch {
+            }
+          }
+        } else if (act === "next") {
+          stopChildProcess(playerProcRef.current);
+          playEpisode({ number: playingEp + 1 });
+        } else if (act === "prev") {
+          if (playingEp > 1) {
+            stopChildProcess(playerProcRef.current);
+            playEpisode({ number: playingEp - 1 });
+          }
+        } else if (act === "download") {
+          enqueueDownloads([{ number: playingEp }]);
+        } else if (act === "provider" && playingProviders.length > 1) {
+          stopChildProcess(playerProcRef.current);
+          const nextIdx = (playingProviderIndex + 1) % playingProviders.length;
+          setPlayingProviderIndex(nextIdx);
+          launchProviderPlayback({
+            provider: playingProviders[nextIdx],
+            providerIndex: nextIdx,
+            providerList: playingProviders,
+            attempts: playingAttempts,
+            settings,
+            epNo: playingEp,
+            malId: animeInfo?.malId,
+            animeTitle: getAnimeDisplayTitle(animeInfo) || "Anime",
+            mode: audioType,
+            onProcess: (p) => {
+              playerProcRef.current = p;
+            },
+            onProviderSwitch: setPlayingProviderIndex,
+            onStatus: (msg, type, loading = false) => setStatus({ message: msg, type, loading })
+          });
+        }
       }
-      onBack();
     }
-  });
-  return null;
+  ), screen === "continue" && /* @__PURE__ */ React17.createElement(
+    SplitListScreen,
+    {
+      layout,
+      title: `${GLYPHS.play} Continue Watching`,
+      subtitle: "Enter: open workspace \xB7 /: filter",
+      accentColor: theme.mint,
+      items: historyListItems,
+      isFocused: !overlaysActive,
+      showInspectorDrawer,
+      isInMyListFn: isInMyList,
+      onSelect: (item) => {
+        const entry = history.find((h) => h.id === item.id);
+        if (entry) handleResumeHistory(entry);
+      },
+      onBack: goBack,
+      emptyText: "No watch history yet."
+    }
+  ), screen === "mylist" && /* @__PURE__ */ React17.createElement(
+    SplitListScreen,
+    {
+      layout,
+      title: `${GLYPHS.starFull} My List (${myList.length})`,
+      subtitle: "Enter: open workspace \xB7 m: remove",
+      accentColor: theme.amber,
+      items: myListItems,
+      isFocused: !overlaysActive,
+      showInspectorDrawer,
+      isInMyListFn: isInMyList,
+      onSelect: (item) => openAnimeWorkspace(item),
+      onAction: (act, item) => {
+        if (act === "m") toggleMyListItem(item);
+      },
+      onBack: goBack,
+      emptyText: "My List is empty. Press 'm' on any anime to bookmark it."
+    }
+  ), screen === "downloads" && /* @__PURE__ */ React17.createElement(
+    DownloadsScreen,
+    {
+      layout,
+      queue: downloadQueue,
+      isFocused: !overlaysActive,
+      onClearCompleted: () => setDownloadQueue((q) => q.filter((t) => t.status === "pending" || t.status === "downloading")),
+      onBack: goBack
+    }
+  ), screen === "profile" && /* @__PURE__ */ React17.createElement(
+    ProfileScreen,
+    {
+      layout,
+      loggedIn,
+      username,
+      userPhotoUrl,
+      syncMessage,
+      isFocused: !overlaysActive,
+      onAction: async (act) => {
+        if (act === "back") goBack();
+        else if (act === "login") handleStartOAuth();
+        else if (act === "manual") navigate("login-token");
+        else if (act === "logout") {
+          logoutAuth();
+          setLoggedIn(false);
+          setUsername("");
+          setUserPhotoUrl(null);
+          setStatus({ message: "Logged out", type: "info", loading: false });
+        } else if (act === "sync") {
+          setStatus({ message: "Syncing with cloud\u2026", type: "info", loading: true });
+          const res = await mergeCloudHistory2();
+          setHistory(getHistory());
+          setSyncMessage(res.message);
+          setStatus({ message: res.message, type: "success", loading: false });
+        }
+      }
+    }
+  ), screen === "login-waiting" && /* @__PURE__ */ React17.createElement(
+    LoginWaitingScreen,
+    {
+      layout,
+      port: oauthPort,
+      isFocused: !overlaysActive,
+      onCancel: () => {
+        stopLoginServerRef.current?.();
+        goBack();
+      }
+    }
+  ), screen === "login-token" && /* @__PURE__ */ React17.createElement(
+    ManualLoginScreen,
+    {
+      layout,
+      isFocused: !overlaysActive,
+      onSubmit: handleManualLogin,
+      onCancel: goBack
+    }
+  ), screen === "settings" && /* @__PURE__ */ React17.createElement(
+    SettingsScreen,
+    {
+      layout,
+      settings,
+      isFocused: !overlaysActive,
+      onUpdate: (next) => {
+        setSettings(next);
+        saveAppSettings(next);
+        setStatus({ message: "Settings saved", type: "success", loading: false });
+      },
+      onBack: goBack
+    }
+  ), screen === "auto-advance" && autoAdvanceData && /* @__PURE__ */ React17.createElement(
+    SelectableList,
+    {
+      items: [
+        { value: "resume", label: `Resume Episode ${autoAdvanceData.currentEp} (${autoAdvanceData.pct}%)`, icon: GLYPHS.play },
+        { value: "next", label: `Start Next Episode ${autoAdvanceData.nextEp}`, icon: GLYPHS.bolt },
+        { value: "workspace", label: "Open Anime Workspace", icon: GLYPHS.bullet }
+      ],
+      onSelect: (item) => {
+        if (item.value === "resume") playEpisode({ number: autoAdvanceData.currentEp });
+        else if (item.value === "next") playEpisode({ number: autoAdvanceData.nextEp });
+        else replaceTop("anime-workspace");
+      },
+      onBack: goBack,
+      title: `Continue ${getAnimeDisplayTitle(animeInfo)}?`,
+      accentColor: theme.cyan,
+      width: layout.contentWidth,
+      maxRows: 6,
+      focused: !overlaysActive,
+      enableFilter: false
+    }
+  )) : null, /* @__PURE__ */ React17.createElement(Box17, { flexShrink: 0 }, /* @__PURE__ */ React17.createElement(
+    KeybindFooter,
+    {
+      status,
+      hints: getFooterHints(screen, layout.mode),
+      layout,
+      animations: settings.animations,
+      onHelp: () => setShowHelp((v) => !v),
+      onQuit: handleCleanExit
+    }
+  )));
 }
-var isMain = process.argv[1] && (path3.resolve(process.argv[1]) === fileURLToPath(import.meta.url) || process.argv[1].endsWith("cli-terminal-fallback.mjs") || process.argv[1].endsWith("cli-terminal.tsx"));
+
+// cli-terminal.tsx
+var VERSION = "unknown";
+try {
+  if (true) {
+    VERSION = "8.0.0";
+  } else {
+    const pkgPath = path7.join(path7.dirname(fileURLToPath(import.meta.url)), "package.json");
+    if (fs.existsSync(pkgPath)) {
+      VERSION = JSON.parse(fs.readFileSync(pkgPath, "utf8")).version;
+    }
+  }
+} catch {
+}
+function parseInitialQuery(argv) {
+  const qIdx = argv.indexOf("--query");
+  if (qIdx !== -1 && argv[qIdx + 1]) {
+    return argv[qIdx + 1].trim();
+  }
+  const filtered = argv.filter((a) => !a.startsWith("-"));
+  return filtered.join(" ").trim();
+}
+var isMain = Boolean(process.argv[1]) && (path7.resolve(process.argv[1]) === fileURLToPath(import.meta.url) || process.argv[1].endsWith("cli-terminal-fallback.mjs") || process.argv[1].endsWith("cli-terminal.tsx"));
 if (isMain) {
-  process.stdout.write("\x1Bc");
+  const initialQuery = parseInitialQuery(process.argv.slice(2));
+  const useAltScreen = Boolean(process.stdout.isTTY);
+  const enableMouse = Boolean(process.stdout.isTTY && process.stdin.isTTY);
+  const { stdin: filteredStdin, cleanup: cleanupMouseStdin } = createMouseFilteredStdin(process.stdin);
+  if (useAltScreen) {
+    process.stdout.write("\x1B[?1049h\x1B[2J\x1B[H");
+  }
+  let restored = false;
+  const restoreTerminal = () => {
+    if (restored) return;
+    restored = true;
+    cleanupMouseStdin();
+    if (enableMouse) {
+      process.stdout.write("\x1B[?1006l\x1B[?1000l");
+    }
+    if (useAltScreen) {
+      process.stdout.write("\x1B[?1049l");
+    }
+  };
   const instance = render(
-    /* @__PURE__ */ React.createElement(TerminalInfoProvider, null, /* @__PURE__ */ React.createElement(App, null))
+    /* @__PURE__ */ React18.createElement(TerminalInfoProvider, null, /* @__PURE__ */ React18.createElement(App, { version: VERSION, initialQuery })),
+    { stdin: filteredStdin }
   );
+  instance.waitUntilExit().then(() => {
+    try {
+      instance.clear();
+    } catch {
+    }
+    restoreTerminal();
+    process.exit(0);
+  });
   process.on("exit", () => {
-    instance.clear();
+    try {
+      instance.clear();
+    } catch {
+    }
+    restoreTerminal();
   });
   process.on("SIGINT", () => {
     quitBus.emit("quit");
     setTimeout(() => {
-      instance.clear();
-      process.exit(0);
-    }, 1500).unref();
+      try {
+        instance.clear();
+      } catch {
+      }
+      restoreTerminal();
+      process.exit(130);
+    }, 300).unref();
   });
   process.on("SIGTERM", () => {
     quitBus.emit("quit");
     setTimeout(() => {
-      instance.clear();
-      process.exit(0);
-    }, 1500).unref();
+      try {
+        instance.clear();
+      } catch {
+      }
+      restoreTerminal();
+      process.exit(143);
+    }, 300).unref();
   });
 }
 export {

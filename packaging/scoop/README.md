@@ -9,10 +9,10 @@ This directory provides the Scoop app manifest for installing and updating `ny-c
 
 ## Release Maintenance
 
-When releasing version `7.1.0`:
+When releasing version `8.0.0`:
 1. Obtain the SHA-256 checksum of the published tarball from npm:
    ```powershell
-   (Invoke-RestMethod "https://registry.npmjs.org/@anjishnusengupta/ny-cli/-/ny-cli-7.1.0.tgz" | Get-FileHash -Algorithm SHA256).Hash.ToLower()
+   (Invoke-RestMethod "https://registry.npmjs.org/@anjishnusengupta/ny-cli/-/ny-cli-8.0.0.tgz" | Get-FileHash -Algorithm SHA256).Hash.ToLower()
    ```
 2. Update `version` and `hash` in `bucket/ny-cli.json`.
 3. Commit and push the manifest to your scoop repository.
