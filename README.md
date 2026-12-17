@@ -186,11 +186,17 @@ Or via `paru`:
 paru -S ny-cli
 ```
 
-#### Method 3: Via npm
+#### Method 3: Via npm / npx
 
 ```bash
+# Install globally
 npm install -g @anjishnusengupta/ny-cli
+
+# Or run directly without global install via npx
+npx @anjishnusengupta/ny-cli
 ```
+
+> **Note on `npx`:** Because unscoped `ny-cli` on npm belongs to a different unrelated package, use `npx @anjishnusengupta/ny-cli` when running without installing first (once installed globally, `ny-cli` and `npx ny-cli` use your local binary).
 
 Install system media tools using your package manager:
 ```bash

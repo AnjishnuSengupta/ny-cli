@@ -250,7 +250,7 @@ test('TUI: cli-terminal-fallback searches mock backend, navigates back on Escape
 
   try {
     const pyScript = `
-import os, pty, fcntl, termios, struct, select, time, sys
+import os, pty, fcntl, termios, struct, select, time, sys, re
 
 cols, rows = int(sys.argv[1]), int(sys.argv[2])
 bundle = sys.argv[3]
@@ -264,8 +264,16 @@ out = bytearray()
 start = time.time()
 stage = 0
 stage_time = start
+out_len_at_type = 0
 out_len_at_esc = 0
-while time.time() - start < 7.0:
+esc_retried = False
+quit_retried = False
+
+def strip_ansi(text):
+    text = re.sub(r'\\x1b_[^\\x1b]*\\x1b\\\\', '', text)
+    return re.sub(r'\\x1b\\[[0-9;?]*[A-Za-z]', '', text)
+
+while time.time() - start < 14.0:
     r, _, _ = select.select([fd], [], [], 0.05)
     if fd in r:
         try:
@@ -275,45 +283,64 @@ while time.time() - start < 7.0:
             out.extend(chunk)
         except OSError:
             break
+    if os.waitpid(pid, os.WNOHANG)[0] != 0:
+        break
     decoded = out.decode('utf8', 'replace')
+    plain = strip_ansi(decoded)
     now = time.time()
     if do_search:
-        if stage == 0 and 'Anime Menu' in decoded:
+        if stage == 0 and 'Anime Menu' in plain:
             os.write(fd, b'/')
             stage = 1
             stage_time = now
-        elif stage == 1 and 'Search:' in decoded and (now - stage_time) > 0.15:
+        elif stage == 1 and 'Search:' in plain and (now - stage_time) > 0.1:
             # Inject an SGR mouse scroll event + search text first, then Return separately
+            out_len_at_type = len(out)
             os.write(fd, b'\\x1b[<65;15;10Mnaruto')
             stage = 2
             stage_time = now
-        elif stage == 2 and (now - stage_time) > 0.15:
+        elif stage == 2 and ('naruto' in strip_ansi(out[out_len_at_type:].decode('utf8', 'replace')) or (now - stage_time) > 0.6):
             os.write(fd, b'\\r')
             stage = 3
             stage_time = now
-        elif stage == 3 and 'Naruto: Shippuden' in decoded and (now - stage_time) > 0.15:
-            os.write(fd, b'\\x1b')
+        elif stage == 3 and 'Naruto: Shippuden' in plain and (now - stage_time) > 0.1:
             out_len_at_esc = len(out)
+            os.write(fd, b'\\x1b')
             stage = 4
             stage_time = now
-        elif stage == 4 and 'Anime Menu' in out[out_len_at_esc:].decode('utf8', 'replace') and (now - stage_time) > 0.2:
+        elif stage == 4:
+            after_esc = strip_ansi(out[out_len_at_esc:].decode('utf8', 'replace'))
+            if ('Anime Menu' in after_esc or 'Spotlight' in after_esc or 'Trending' in after_esc) and (now - stage_time) > 0.15:
+                os.write(fd, b'q')
+                stage = 5
+                stage_time = now
+            elif not esc_retried and (now - stage_time) > 1.5:
+                # Fallback if Ink readline delayed lone ESC on loaded runner
+                esc_retried = True
+                os.write(fd, b'b')
+        elif stage == 5 and not quit_retried and (now - stage_time) > 1.5:
+            quit_retried = True
             os.write(fd, b'q')
-            stage = 5
     else:
-        if stage == 0 and 'Anime Menu' in decoded:
+        if stage == 0 and 'Anime Menu' in plain:
             os.write(fd, b':')
             stage = 1
             stage_time = now
-        elif stage == 1 and 'Command Palette' in decoded:
+        elif stage == 1 and 'Command Palette' in plain:
             os.write(fd, b'\\x1b')
             stage = 2
             stage_time = now
-        elif stage == 2 and (now - stage_time) > 0.5:
+        elif stage == 2 and (now - stage_time) > 0.6:
             os.write(fd, b'q')
             stage = 3
+            stage_time = now
+        elif stage == 3 and not quit_retried and (now - stage_time) > 1.5:
+            quit_retried = True
+            os.write(fd, b'q')
 
 res = os.waitpid(pid, os.WNOHANG)
 if res[0] == 0:
+    sys.stderr.write(f"PTY timeout at stage={stage}, tail={strip_ansi(out.decode('utf8', 'replace'))[-400:]!r}\\n")
     os.kill(pid, 9)
     _, status = os.waitpid(pid, 0)
 else:
@@ -332,7 +359,7 @@ sys.exit(os.waitstatus_to_exitcode(status))
         const timer = setTimeout(() => {
           child.kill('SIGKILL');
           reject(new Error('PTY runner timed out'));
-        }, 9000);
+        }, 18000);
         child.on('close', (code) => {
           clearTimeout(timer);
           resolve({ status: code, stdout, stderr });

@@ -26,15 +26,20 @@ Write-Host "Checking Node.js & npm..." -ForegroundColor Cyan
 
 $hasNode = Get-Command node -ErrorAction SilentlyContinue
 if (-not $hasNode) {
-    Write-Host "Node.js is not installed. Attempting installation via winget..." -ForegroundColor Yellow
+    Write-Host "Node.js is not installed. Attempting automatic installation..." -ForegroundColor Yellow
+    $nodeInstalled = $false
     if (Get-Command winget -ErrorAction SilentlyContinue) {
         & winget install -e --id OpenJS.NodeJS.LTS --accept-source-agreements --accept-package-agreements
-        if ($LASTEXITCODE -eq 0) {
-            $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
-        } else {
-            Write-Error "winget failed to install Node.js (exit code $LASTEXITCODE)."
-            exit 1
-        }
+        if ($LASTEXITCODE -eq 0) { $nodeInstalled = $true }
+    } elseif (Get-Command choco -ErrorAction SilentlyContinue) {
+        & choco install nodejs-lts -y
+        if ($LASTEXITCODE -eq 0) { $nodeInstalled = $true }
+    } elseif (Get-Command scoop -ErrorAction SilentlyContinue) {
+        & scoop install nodejs-lts
+        if ($LASTEXITCODE -eq 0) { $nodeInstalled = $true }
+    }
+    if ($nodeInstalled) {
+        $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
     } else {
         Write-Error "Please install Node.js >= 20.18.0 from https://nodejs.org"
         exit 1
@@ -118,6 +123,10 @@ if (-not $hasFfmpeg -and (Get-Command winget -ErrorAction SilentlyContinue)) {
     }
 } elseif ($hasFfmpeg) {
     Write-Host "✓ ffmpeg is already installed" -ForegroundColor Green
+} elseif (Get-Command choco -ErrorAction SilentlyContinue) {
+    & choco install ffmpeg -y | Out-Null
+} elseif (Get-Command scoop -ErrorAction SilentlyContinue) {
+    & scoop install ffmpeg | Out-Null
 } else {
     Write-Host "⚠ ffmpeg not detected (install via 'winget install Gyan.FFmpeg' for stream downloading)" -ForegroundColor Yellow
 }
@@ -144,7 +153,7 @@ if ($target -eq "latest" -and (Test-Path ".\package.json")) {
 }
 
 Write-Host "`nInstalling ny-cli ($pkgSpec) via npm..." -ForegroundColor Cyan
-& npm install -g "$pkgSpec"
+& npm install -g --no-fund --no-audit "$pkgSpec"
 
 if ($LASTEXITCODE -ne 0) {
     Write-Error "npm install -g failed with exit code $LASTEXITCODE"
@@ -168,16 +177,13 @@ try {
     }
 } catch {}
 
-# 5. Run diagnostics
+# 5. Run diagnostics (prefer .cmd shim so PowerShell ExecutionPolicy never blocks ny-cli.ps1)
 Write-Host "`nRunning diagnostics (ny-cli --doctor)..." -ForegroundColor Cyan
-$nyCliCmd = Get-Command ny-cli -ErrorAction SilentlyContinue
-if ($nyCliCmd) {
+$cmdShim = Join-Path $npmPrefix "ny-cli.cmd"
+if (Test-Path $cmdShim) {
+    & $cmdShim --doctor
+} elseif (Get-Command ny-cli -ErrorAction SilentlyContinue) {
     & ny-cli --doctor
 } else {
-    $fallbackBin = Join-Path $npmPrefix "ny-cli.cmd"
-    if (Test-Path $fallbackBin) {
-        & $fallbackBin --doctor
-    } else {
-        Write-Host "⚠ ny-cli is installed at $npmPrefix. Please ensure your npm global directory is in PATH." -ForegroundColor Yellow
-    }
+    Write-Host "⚠ ny-cli is installed at $npmPrefix. Please ensure your npm global directory is in PATH." -ForegroundColor Yellow
 }
