@@ -1618,6 +1618,8 @@ function buildFirestoreHistoryObject(entry) {
   const isoDate = new Date(Number(entry.timestamp) || Date.now()).toISOString();
   return {
     animeId: numericAnimeId,
+    ...anilistId > 0 ? { anilistId } : {},
+    ...malId > 0 ? { malId } : {},
     episodeId: Math.max(1, parseInt(String(entry.episode ?? "1"), 10) || 1),
     progress,
     timestamp: watchTime,
@@ -1954,6 +1956,7 @@ function startOAuthLoopbackServer(callbacks) {
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS, POST");
     res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    res.setHeader("Access-Control-Allow-Private-Network", "true");
     if (req.method === "OPTIONS") {
       res.writeHead(204);
       res.end();
@@ -5933,7 +5936,7 @@ function App({ version, initialQuery = "" }) {
 var VERSION = "unknown";
 try {
   if (true) {
-    VERSION = "8.0.0";
+    VERSION = "8.0.1";
   } else {
     const pkgPath = path7.join(path7.dirname(fileURLToPath(import.meta.url)), "package.json");
     if (fs.existsSync(pkgPath)) {
