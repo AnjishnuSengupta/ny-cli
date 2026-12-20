@@ -703,6 +703,8 @@ function buildFirestoreHistoryObject(entry) {
 
   return {
     animeId: numericAnimeId,
+    ...(anilistId > 0 ? { anilistId } : {}),
+    ...(malId > 0 ? { malId } : {}),
     episodeId: Math.max(1, parseInt(String(entry.episode ?? '1'), 10) || 1),
     progress,
     timestamp: watchTime,
@@ -1095,6 +1097,7 @@ export function startOAuthLoopbackServer(callbacks) {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS, POST');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Allow-Private-Network', 'true');
 
     if (req.method === 'OPTIONS') {
       res.writeHead(204);
