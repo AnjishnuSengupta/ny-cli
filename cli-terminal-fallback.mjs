@@ -1540,6 +1540,58 @@ async function verifyFirebaseUser(firebaseUid, explicitIdToken, options = {}) {
   }
   return { valid: false };
 }
+async function backfillPlaceholderTitles(entries, fetchImpl = globalThis.fetch) {
+  const needsTitle = entries.filter((e) => !e.title || /^Anime #\d+$/i.test(e.title));
+  if (!needsTitle.length) return entries;
+  const anilistIds = [...new Set(needsTitle.filter((e) => e.anilistId > 0).map((e) => e.anilistId))].slice(0, 50);
+  const malIds = [...new Set(needsTitle.filter((e) => !e.anilistId && e.malId > 0).map((e) => e.malId))].slice(0, 50);
+  const parts = [];
+  const defs = [];
+  const variables = {};
+  if (anilistIds.length) {
+    defs.push("$aIds: [Int]");
+    variables.aIds = anilistIds;
+    parts.push("byId: Page(perPage: 50) { media(id_in: $aIds, type: ANIME) { id idMal title { english romaji native } } }");
+  }
+  if (malIds.length) {
+    defs.push("$mIds: [Int]");
+    variables.mIds = malIds;
+    parts.push("byMal: Page(perPage: 50) { media(idMal_in: $mIds, type: ANIME) { id idMal title { english romaji native } } }");
+  }
+  if (!parts.length) return entries;
+  try {
+    const res = await fetchImpl("https://graphql.anilist.co", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ query: `query (${defs.join(", ")}) { ${parts.join("\n")} }`, variables }),
+      signal: makeTimeoutSignal(6e3)
+    });
+    if (!res.ok) return entries;
+    const json = await res.json();
+    const byAnilist = /* @__PURE__ */ new Map();
+    const byMal = /* @__PURE__ */ new Map();
+    for (const m of [...json?.data?.byId?.media || [], ...json?.data?.byMal?.media || []]) {
+      const t = m?.title?.english || m?.title?.romaji || m?.title?.native || "";
+      if (!t) continue;
+      if (m.id) byAnilist.set(m.id, { title: t, anilistId: m.id, malId: m.idMal || 0 });
+      if (m.idMal) byMal.set(m.idMal, { title: t, anilistId: m.id || 0, malId: m.idMal });
+    }
+    return entries.map((e) => {
+      if (e.title && !/^Anime #\d+$/i.test(e.title)) return e;
+      const hit = e.anilistId && byAnilist.get(e.anilistId) || e.malId && byMal.get(e.malId);
+      if (!hit) return e;
+      return {
+        ...e,
+        title: hit.title,
+        id: hit.anilistId ? `anilist::${hit.anilistId}` : e.id,
+        ...hit.anilistId ? { anilistId: hit.anilistId } : {},
+        ...hit.malId && !e.malId ? { malId: hit.malId } : {}
+      };
+    });
+  } catch {
+    return entries;
+  }
+}
 async function fetchCloudHistoryFromFirestore({ uid, auth, fetchImpl = globalThis.fetch }) {
   let idToken = auth.idToken || "";
   if (!idToken && auth.refreshToken) {
@@ -1567,7 +1619,8 @@ async function fetchCloudHistoryFromFirestore({ uid, auth, fetchImpl = globalThi
   const doc = await res.json();
   const rawList = decodeFirestoreValue(doc?.fields?.history) || [];
   if (!Array.isArray(rawList)) return [];
-  return rawList.map(normalizeCloudHistoryRecord).filter(Boolean);
+  const normalized = rawList.map(normalizeCloudHistoryRecord).filter(Boolean);
+  return backfillPlaceholderTitles(normalized, fetchImpl);
 }
 async function fetchCloudHistory(options = {}) {
   const {
@@ -5936,7 +5989,7 @@ function App({ version, initialQuery = "" }) {
 var VERSION = "unknown";
 try {
   if (true) {
-    VERSION = "8.0.1";
+    VERSION = "8.0.2";
   } else {
     const pkgPath = path7.join(path7.dirname(fileURLToPath(import.meta.url)), "package.json");
     if (fs.existsSync(pkgPath)) {

@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           ny-cli
-Version:        8.0.1
+Version:        8.0.2
 Release:        1%{?dist}
 Summary:        Beautiful terminal anime streaming client with artwork display and cloud sync
 
