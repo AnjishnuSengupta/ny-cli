@@ -6,7 +6,7 @@
 
 <br/>
 
-[![Version](https://img.shields.io/badge/v8.0.0-a855f7?style=flat-square&label=release)](https://github.com/AnjishnuSengupta/ny-cli/releases)
+[![Version](https://img.shields.io/badge/v8.0.2-a855f7?style=flat-square&label=release)](https://github.com/AnjishnuSengupta/ny-cli/releases)
 [![npm](https://img.shields.io/npm/v/@anjishnusengupta/ny-cli?style=flat-square&color=22c55e&label=npm)](https://www.npmjs.com/package/@anjishnusengupta/ny-cli)
 [![Node](https://img.shields.io/badge/node-%3E%3D20.18.0-339933?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org)
 [![License](https://img.shields.io/badge/MIT-3b82f6?style=flat-square&label=license)](LICENSE)
@@ -26,6 +26,10 @@
 ---
 
 <br/>
+
+## What's New in v8.0.2
+- **AniList Title Backfill**: Automatically resolves missing or placeholder `Anime #<id>` titles from AniList when reading watch history via direct Firestore fallback, keeping Continue Watching titles clean.
+- **Cross-Origin Callback Compatibility (from v8.0.1)**: Sends `Access-Control-Allow-Private-Network: true` on local OAuth callback responses for HTTPS → `localhost` browser auth flows and includes explicit `anilistId`/`malId` fields in Firestore history records.
 
 ## What's New in v8.0.0
 - **Complete TUI Cockpit Overhaul & Responsive Layouts**: Rebuilt the interactive terminal interface into a modular React 18 / Ink 5 application (`src/tui/`) with adaptive `wide`, `medium`, and `compact` viewports, persistent navigation history stack (`Esc` / `b`), Command Palette (`:`), Inspector Drawer, and a synchronized animated sakura `NY-CLI` hero banner.
@@ -390,7 +394,7 @@ Run `ny-cli --doctor` anytime to verify your environment:
 ```
 ny-cli doctor
 =============
-Package Version: 8.0.0
+Package Version: 8.0.2
 Node.js:         v22.23.1 (supported: >=20.18.0)
 UI Runtime:      node (v22.23.1)
 Config Dir:      ~/.config/ny-cli (writable)
@@ -404,7 +408,7 @@ Checking DNS Layers:
   Active (cloudflare-doh): PASS via cloudflare-doh:1.1.1.1
 
 Checking Backend:
-  Backend:       PASS - started successfully on port 43299 (reported v8.0.0)
+  Backend:       PASS - started successfully on port 43299 (reported v8.0.2)
 
 Checking Network Endpoints:
   AniList:       reachable (200 OK)

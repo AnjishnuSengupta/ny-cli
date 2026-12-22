@@ -9,10 +9,10 @@ This directory provides the Homebrew formula for distributing `ny-cli` to macOS 
 
 ## Release Maintenance
 
-When releasing version `8.0.0`:
+When releasing version `8.0.2`:
 1. Obtain the SHA-256 checksum of the published tarball from npm:
    ```bash
-   curl -sL https://registry.npmjs.org/@anjishnusengupta/ny-cli/-/ny-cli-8.0.0.tgz | shasum -a 256
+   curl -sL https://registry.npmjs.org/@anjishnusengupta/ny-cli/-/ny-cli-8.0.2.tgz | shasum -a 256
    ```
 2. Update the `url` and `sha256` lines in `Formula/ny-cli.rb`.
 3. Commit and push the formula to `homebrew-tap`.

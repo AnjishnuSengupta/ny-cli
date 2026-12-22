@@ -47,6 +47,11 @@ install -Dm644 README.md %{buildroot}%{_docdir}/%{name}/README.md
 %{_prefix}/lib/node_modules/@anjishnusengupta/ny-cli
 
 %changelog
+* Tue Dec 22 2026 Anjishnu Sengupta <itsaemail@duck.com> - 8.0.2-1
+- Release v8.0.2
+- Backfill missing or placeholder Anime #<id> titles from AniList on Firestore fallback sync
+- Add Private Network Access header and explicit AniList/MAL IDs (from v8.0.1)
+
 * Thu Dec 17 2026 Anjishnu Sengupta <itsaemail@duck.com> - 8.0.0-1
 - Release v8.0.0
 - Responsive Ink TUI cockpit with animated sakura banner and Kitty/Sixel/HalfBlock artwork
