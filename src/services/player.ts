@@ -2,6 +2,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { getMpvSkipArgs } from '../../skip.mjs';
+import {
+  attachMpvProgressTracker,
+  getMpvIpcSocketPath,
+  type MpvPlaybackState,
+  type MpvProgressTracker,
+} from '../../bin/lib/mpv-tracker.mjs';
 import type { AnimeInfo, ProviderCandidate, Settings, SubtitleTrack } from '../types.js';
 import { getJson } from './api.js';
 import { getAnime4kShaders, getLocalEpisodePath, isAnime4kInstalled } from './storage.js';
@@ -89,6 +95,8 @@ export function buildPlayerArgs(
     skipArgs?: string[];
     anime4k?: boolean;
     anime4kMode?: string;
+    startTime?: number;
+    ipcSocketPath?: string;
   }
 ): string[] {
   const tracks: SubtitleTrack[] = Array.isArray(subtitlesInput)
@@ -96,6 +104,7 @@ export function buildPlayerArgs(
     : subtitlesInput
       ? [{ src: subtitlesInput, label: 'English', lang: 'en', default: true }]
       : [];
+  const startSec = options?.startTime && options.startTime > 2 ? Math.floor(options.startTime) : 0;
 
   if (player === 'vlc') {
     const args = [url];
@@ -108,6 +117,7 @@ export function buildPlayerArgs(
     } else if (options?.audioType === 'dub') {
       args.push('--audio-language=en,eng');
     }
+    if (startSec > 0) args.push(`--start-time=${startSec}`);
     args.push('--play-and-exit');
     return args;
   }
@@ -147,10 +157,29 @@ export function buildPlayerArgs(
     const shaders = getAnime4kShaders(options.anime4kMode || 'A');
     if (shaders) args.push(`--glsl-shaders=${shaders}`);
   }
+  if (startSec > 0) {
+    args.push(`--start=${startSec}`);
+  }
+  if (options?.ipcSocketPath) {
+    args.push(`--input-ipc-server=${options.ipcSocketPath}`);
+  }
   if (options?.skipArgs?.length) {
     args.push(...options.skipArgs);
   }
   return args;
+}
+
+export async function stopActivePlayback(
+  tracker: MpvProgressTracker | null,
+  proc: ChildProcess | null
+): Promise<MpvPlaybackState | null> {
+  if (tracker) {
+    try {
+      return await tracker.stopPlayerGracefully();
+    } catch {}
+  }
+  stopChildProcess(proc);
+  return null;
 }
 
 export function stopChildProcess(proc: ChildProcess | null): void {
@@ -285,7 +314,13 @@ export async function launchProviderPlayback(opts: {
   malId?: number;
   animeTitle: string;
   mode: 'sub' | 'dub';
+  startTime?: number;
+  initialWatchTime?: number;
+  initialDuration?: number;
   onProcess: (proc: ChildProcess | null) => void;
+  onTracker?: (tracker: MpvProgressTracker | null) => void;
+  onProgress?: (state: MpvPlaybackState & { final: boolean }) => void;
+  onPlaybackClose?: (state: MpvPlaybackState) => void;
   onProviderSwitch: (nextIndex: number) => void;
   onStatus: (msg: string, type: 'info' | 'success' | 'warning' | 'error', loading?: boolean) => void;
 }): Promise<void> {
@@ -299,7 +334,13 @@ export async function launchProviderPlayback(opts: {
     malId,
     animeTitle,
     mode,
+    startTime,
+    initialWatchTime,
+    initialDuration,
     onProcess,
+    onTracker,
+    onProgress,
+    onPlaybackClose,
     onProviderSwitch,
     onStatus,
   } = opts;
@@ -311,7 +352,7 @@ export async function launchProviderPlayback(opts: {
       const next = providerList[nextIdx];
       onProviderSwitch(nextIdx);
       onStatus(`${provider.name} failed (${reason}). Trying ${next.name}...`, 'warning', true);
-      launchProviderPlayback({ ...opts, provider: next, providerIndex: nextIdx });
+      void launchProviderPlayback({ ...opts, provider: next, providerIndex: nextIdx });
     } else {
       const summary = attempts.length
         ? attempts.map((a: any) => `${a.provider}: ${a.error || (a.success ? 'ok' : 'failed')}`).join('; ')
@@ -362,27 +403,60 @@ export async function launchProviderPlayback(opts: {
     } catch {}
   }
 
+  const ipcSocketPath = cmd === 'mpv' ? getMpvIpcSocketPath() : undefined;
   const subInput = provider.subtitles?.length ? provider.subtitles : provider.subtitle;
   const args = buildPlayerArgs(cmd, provider.url!, provider.headers, `${animeTitle}, Episode ${epNo}`, subInput, {
     audioType: mode,
     skipArgs,
     anime4k: settings.anime4k,
     anime4kMode: settings.anime4kMode,
+    startTime,
+    ipcSocketPath,
   });
 
   const proc = spawn(cmd, args, { stdio: 'ignore' });
   onProcess(proc);
 
   let fiveSecPassed = false;
+  let fallingBack = false;
   const timer = setTimeout(() => { fiveSecPassed = true; }, 5000);
+  if (timer.unref) timer.unref();
+
+  let tracker: MpvProgressTracker | null = null;
+  if (cmd === 'mpv' && ipcSocketPath) {
+    tracker = attachMpvProgressTracker({
+      proc,
+      socketPath: ipcSocketPath,
+      initialWatchTime: initialWatchTime ?? (startTime && startTime > 2 ? startTime : 0),
+      initialDuration: initialDuration ?? 0,
+      onProgress: (state) => {
+        if (!fallingBack) onProgress?.(state);
+      },
+      onClose: (state) => {
+        onTracker?.(null);
+        if (!fallingBack) {
+          onPlaybackClose?.(state);
+        }
+      },
+    });
+    onTracker?.(tracker);
+  } else {
+    onTracker?.(null);
+  }
 
   proc.on('error', (err: any) => {
     clearTimeout(timer);
+    fallingBack = true;
+    tracker?.cleanup();
+    onTracker?.(null);
     tryNext(`Launch error: ${err.message}`);
   });
   proc.on('exit', (code) => {
     clearTimeout(timer);
     if (!fiveSecPassed && code !== 0 && code !== null) {
+      fallingBack = true;
+      tracker?.cleanup();
+      onTracker?.(null);
       tryNext(`Player exited with code ${code}`);
     }
   });

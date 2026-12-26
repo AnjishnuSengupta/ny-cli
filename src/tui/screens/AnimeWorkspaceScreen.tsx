@@ -12,6 +12,7 @@ import {
   wrapText,
 } from '../theme.js';
 import { getWatchPercentage, getWatchProgress, isEpisodeDownloaded } from '../../services/storage.js';
+import { formatTimestamp } from '../../../bin/lib/mpv-tracker.mjs';
 import { AnimeArtwork } from '../components/AnimeArtwork.js';
 import { SelectableList } from '../components/SelectableList.js';
 import { GlowBox } from '../components/AnimeEffects.js';
@@ -103,7 +104,8 @@ export function AnimeWorkspaceScreen({
     const tags: string[] = [];
     if (local) tags.push('LOCAL');
     if (pct >= 95) tags.push(`${GLYPHS.check} Watched`);
-    else if (pct > 0) tags.push(`${GLYPHS.play} ${pct}%`);
+    else if (pct > 0) tags.push(`${GLYPHS.play} ${prog && prog.watchTime > 2 ? `${formatTimestamp(prog.watchTime)} · ` : ''}${pct}%`);
+    else if (prog && prog.watchTime > 2) tags.push(`${GLYPHS.play} ${formatTimestamp(prog.watchTime)}`);
     else if (isLast) tags.push('Last');
 
     return {

@@ -5,7 +5,7 @@ import { decodeOtakuEmbedPayload, normalizeSubtitleTracksList } from './utils.mj
 export const name = 'hianime';
 export const tier = 1;
 
-const BASE_URL = 'https://hianime.at';
+const BASE_URL = 'https://hianime.fm';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 
 async function fetchHtml(url, referer, signal) {

@@ -36,13 +36,20 @@ import {
   saveAppSettings,
   saveAuth,
   saveToHistory,
+  saveWatchProgress,
 } from '../services/storage.js';
+import {
+  formatTimestamp,
+  shouldResumeAt,
+  type MpvPlaybackState,
+  type MpvProgressTracker,
+} from '../../bin/lib/mpv-tracker.mjs';
 import { mergeCloudHistory, startOAuthLoopbackServer, syncToCloud, verifyFirebaseUser } from '../services/cloud.js';
 import {
   launchProviderPlayback,
   launchTrailer,
   resolveEpisodeProviders,
-  stopChildProcess,
+  stopActivePlayback,
 } from '../services/player.js';
 import { executeDownloadTask } from '../services/downloader.js';
 import { CockpitHeader } from './components/CockpitHeader.js';
@@ -192,7 +199,14 @@ export function App({ version, initialQuery = '' }: AppProps) {
   const [selectedAnime, setSelectedAnime] = useState<ListItem | null>(null);
   const [animeInfo, setAnimeInfo] = useState<AnimeInfo | null>(null);
   const [audioType, setAudioType] = useState<'sub' | 'dub'>('sub');
-  const [autoAdvanceData, setAutoAdvanceData] = useState<{ currentEp: number; nextEp: number; pct: number } | null>(null);
+  const [autoAdvanceData, setAutoAdvanceData] = useState<{
+    currentEp: number;
+    nextEp: number | null;
+    pct: number;
+    watchTime: number;
+    duration: number;
+    mode: 'sub' | 'dub';
+  } | null>(null);
 
   // Playback state
   const [playingEp, setPlayingEp] = useState<number>(1);
@@ -201,6 +215,8 @@ export function App({ version, initialQuery = '' }: AppProps) {
   const [playingProviderIndex, setPlayingProviderIndex] = useState(0);
   const [playingAttempts, setPlayingAttempts] = useState<any[]>([]);
   const playerProcRef = useRef<ChildProcess | null>(null);
+  const playerTrackerRef = useRef<MpvProgressTracker | null>(null);
+  const playingMetaRef = useRef<HistoryEntry | null>(null);
 
   // Auth state
   const [loggedIn, setLoggedIn] = useState(() => isLoggedIn());
@@ -217,10 +233,54 @@ export function App({ version, initialQuery = '' }: AppProps) {
   const [isTyping, setIsTyping] = useState(false);
   const [isExiting, setIsExiting] = useState(false);
 
+  const persistPlaybackProgress = useCallback(
+    (entryMeta: HistoryEntry, state: MpvPlaybackState, shouldCloudSync: boolean) => {
+      const dur = Math.max(0, Math.floor(Number(state.duration) || 0));
+      const rawPos = Math.max(0, Math.floor(Number(state.watchTime) || 0));
+      const pos = dur > 0 ? Math.min(dur, rawPos) : rawPos;
+      if (pos <= 0 && dur <= 0) return;
+
+      saveWatchProgress(entryMeta.id, entryMeta.episode, pos, dur);
+      const updatedEntry: HistoryEntry = {
+        ...entryMeta,
+        watchTime: pos,
+        duration: dur,
+        timestamp: Date.now(),
+      };
+      saveToHistory(updatedEntry);
+      setHistory(getHistory());
+
+      if (shouldCloudSync) {
+        const pct = getWatchPercentage(pos, dur);
+        setStatus({
+          message: `Saved ${entryMeta.title} Ep ${entryMeta.episode} at ${formatTimestamp(pos)}${pct > 0 ? ` (${pct}%)` : ''}`,
+          type: 'info',
+          loading: false,
+        });
+        if (isLoggedIn()) {
+          void syncToCloud(updatedEntry).then((ok) => {
+            if (ok) setSyncMessage('Synced to cloud');
+          });
+        }
+      }
+    },
+    []
+  );
+
   const handleCleanExit = useCallback(() => {
     stopLoginServerRef.current?.();
-    stopChildProcess(playerProcRef.current);
-    setIsExiting(true);
+    const tracker = playerTrackerRef.current;
+    const proc = playerProcRef.current;
+    playerTrackerRef.current = null;
+    playerProcRef.current = null;
+    if (tracker) {
+      void stopActivePlayback(tracker, proc).finally(() => {
+        setIsExiting(true);
+      });
+    } else {
+      void stopActivePlayback(null, proc);
+      setIsExiting(true);
+    }
   }, []);
 
   useEffect(() => {
@@ -337,7 +397,12 @@ export function App({ version, initialQuery = '' }: AppProps) {
   }, [navigate]);
 
   const playEpisode = useCallback(
-    async (ep: { id?: string; episodeId?: string; number: number }, overrideInfo?: AnimeInfo | null, overrideMode?: 'sub' | 'dub') => {
+    async (
+      ep: { id?: string; episodeId?: string; number: number },
+      overrideInfo?: AnimeInfo | null,
+      overrideMode?: 'sub' | 'dub',
+      playOpts?: { startTime?: number; forceRestart?: boolean }
+    ) => {
       const info = overrideInfo ?? animeInfo;
       const mode = overrideMode ?? audioType;
       const title = getAnimeDisplayTitle(info) || selectedAnime?.label || 'Anime';
@@ -362,7 +427,39 @@ export function App({ version, initialQuery = '' }: AppProps) {
           return;
         }
 
-        stopChildProcess(playerProcRef.current);
+        const prevTracker = playerTrackerRef.current;
+        const prevProc = playerProcRef.current;
+        playerTrackerRef.current = null;
+        playerProcRef.current = null;
+        await stopActivePlayback(prevTracker, prevProc);
+
+        const totalEps = info?.episodes?.[mode]?.length || info?.totalEpisodes || 0;
+        const existingProg = info?.id ? getWatchProgress(info.id, ep.number) : null;
+        const existingHist = info?.id ? getHistory().find((h) => h.id === info.id && h.episode === ep.number) : undefined;
+        const baseWatchTime = playOpts?.forceRestart ? 0 : (existingProg?.watchTime || existingHist?.watchTime || 0);
+        const baseDuration = playOpts?.forceRestart ? 0 : (existingProg?.duration || existingHist?.duration || 0);
+        const startTime = playOpts?.forceRestart
+          ? 0
+          : playOpts?.startTime !== undefined
+            ? playOpts.startTime
+            : shouldResumeAt(baseWatchTime, baseDuration);
+
+        const histEntry: HistoryEntry | null = info?.id
+          ? {
+              id: info.id,
+              title,
+              episode: ep.number,
+              timestamp: Date.now(),
+              category: mode,
+              watchTime: startTime > 0 ? startTime : baseWatchTime,
+              duration: baseDuration,
+              totalEpisodes: totalEps,
+              anilistId: info.anilistId ? Number(info.anilistId) || undefined : undefined,
+              malId: info.malId || malId || undefined,
+            }
+          : null;
+        playingMetaRef.current = histEntry;
+
         setPlayingProviders(providers);
         setPlayingProviderIndex(0);
         setPlayingAttempts(attempts);
@@ -380,23 +477,22 @@ export function App({ version, initialQuery = '' }: AppProps) {
           malId,
           animeTitle: title,
           mode,
+          startTime,
+          initialWatchTime: startTime > 0 ? startTime : baseWatchTime,
+          initialDuration: baseDuration,
           onProcess: (p) => { playerProcRef.current = p; },
+          onTracker: (t) => { playerTrackerRef.current = t; },
+          onProgress: (st) => {
+            if (histEntry) persistPlaybackProgress(histEntry, st, false);
+          },
+          onPlaybackClose: (st) => {
+            if (histEntry) persistPlaybackProgress(histEntry, st, true);
+          },
           onProviderSwitch: (idx) => setPlayingProviderIndex(idx),
           onStatus: (msg, type, loading = false) => setStatus({ message: msg, type, loading }),
         });
 
-        const totalEps = info?.episodes?.[mode]?.length || info?.totalEpisodes || 0;
-        if (info?.id) {
-          const histEntry = {
-            id: info.id,
-            title,
-            episode: ep.number,
-            timestamp: Date.now(),
-            category: mode,
-            totalEpisodes: totalEps,
-            anilistId: info.anilistId ? Number(info.anilistId) || undefined : undefined,
-            malId: info.malId || malId || undefined,
-          };
+        if (histEntry) {
           saveToHistory(histEntry);
           setHistory(getHistory());
           if (isLoggedIn()) {
@@ -409,33 +505,59 @@ export function App({ version, initialQuery = '' }: AppProps) {
         setStatus({ message: `Playback error: ${err.message}`, type: 'error', loading: false });
       }
     },
-    [animeInfo, audioType, selectedAnime, settings, navigate]
+    [animeInfo, audioType, selectedAnime, settings, navigate, persistPlaybackProgress]
   );
 
   const handleResumeHistory = useCallback(async (entry: HistoryEntry) => {
     setStatus({ message: `Loading "${entry.title}"…`, type: 'info', loading: true });
     try {
       const info = await fetchAnimeInfo(entry.id);
+      const mode: 'sub' | 'dub' = entry.category === 'dub' ? 'dub' : 'sub';
       setSelectedAnime({ id: entry.id, label: entry.title, imageUrl: info.poster });
       setAnimeInfo(info);
-      setAudioType(entry.category || 'sub');
+      setAudioType(mode);
 
-      const eps = info.episodes?.[entry.category || 'sub'] || info.episodes?.sub || [];
-      const prog = getWatchProgress(entry.id, entry.episode);
-      const pct = prog ? getWatchPercentage(prog.watchTime, prog.duration) : 0;
+      const eps = info.episodes?.[mode] || info.episodes?.sub || [];
+      const prog = getWatchProgress(entry.id, entry.episode) ||
+        (entry.watchTime || entry.duration
+          ? { watchTime: entry.watchTime || 0, duration: entry.duration || 0 }
+          : null);
+      const watchTime = prog?.watchTime || 0;
+      const duration = prog?.duration || 0;
+      const pct = prog ? getWatchPercentage(watchTime, duration) : 0;
+      const totalKnown = Math.max(eps.length, info.totalEpisodes || 0, entry.totalEpisodes || 0);
+      const hasNext = entry.episode < eps.length || (totalKnown > 0 && entry.episode < totalKnown);
 
-      if (pct >= 90 && entry.episode < eps.length) {
-        setAutoAdvanceData({ currentEp: entry.episode, nextEp: entry.episode + 1, pct });
+      if (pct >= 90) {
+        setAutoAdvanceData({
+          currentEp: entry.episode,
+          nextEp: hasNext ? entry.episode + 1 : null,
+          pct,
+          watchTime,
+          duration,
+          mode,
+        });
         navigate('auto-advance');
-        setStatus({ message: `Episode ${entry.episode} is ${pct}% watched`, type: 'info', loading: false });
+        setStatus({
+          message: `Episode ${entry.episode} is ${pct}% watched (${formatTimestamp(watchTime)})`,
+          type: 'info',
+          loading: false,
+        });
       } else {
-        navigate('anime-workspace');
-        setStatus({ message: `Resuming ${entry.title} (Ep ${entry.episode})`, type: 'success', loading: false });
+        const resumeAt = shouldResumeAt(watchTime, duration);
+        if (resumeAt > 0) {
+          setStatus({
+            message: `Resuming ${entry.title} Ep ${entry.episode} from ${formatTimestamp(resumeAt)}…`,
+            type: 'success',
+            loading: true,
+          });
+        }
+        await playEpisode({ number: entry.episode }, info, mode, { startTime: resumeAt });
       }
     } catch (err: any) {
       setStatus({ message: `Failed to load history item: ${err.message}`, type: 'error', loading: false });
     }
-  }, [navigate]);
+  }, [navigate, playEpisode]);
 
   const handleRandomAnime = useCallback(async () => {
     setStatus({ message: 'Rolling random anime…', type: 'info', loading: true });
@@ -671,12 +793,19 @@ export function App({ version, initialQuery = '' }: AppProps) {
 
   const historyListItems: ListItem[] = history.map((h) => {
     const prog = getWatchProgress(h.id, h.episode);
-    const pct = prog ? getWatchPercentage(prog.watchTime, prog.duration) : 0;
+    const watchTime = prog?.watchTime || h.watchTime || 0;
+    const duration = prog?.duration || h.duration || 0;
+    const pct = getWatchPercentage(watchTime, duration);
+    const posLabel = watchTime > 2
+      ? ` · ${formatTimestamp(watchTime)}${pct > 0 ? ` (${pct}%)` : ''}`
+      : pct > 0
+        ? ` · ${pct}%`
+        : '';
     return {
       id: h.id,
       value: h.id,
       label: h.title,
-      badge: `Ep ${h.episode} · ${h.category.toUpperCase()}${pct > 0 ? ` · ${pct}%` : ''}`,
+      badge: `Ep ${h.episode} · ${h.category.toUpperCase()}${posLabel}`,
     };
   });
 
@@ -923,7 +1052,11 @@ export function App({ version, initialQuery = '' }: AppProps) {
               animations={settings.animations}
               onAction={(act) => {
                 if (act === 'back') {
-                  stopChildProcess(playerProcRef.current);
+                  const t = playerTrackerRef.current;
+                  const p = playerProcRef.current;
+                  playerTrackerRef.current = null;
+                  playerProcRef.current = null;
+                  void stopActivePlayback(t, p);
                   goBack();
                 } else if (act === 'pause') {
                   if (playerProcRef.current?.pid && process.platform !== 'win32') {
@@ -933,32 +1066,48 @@ export function App({ version, initialQuery = '' }: AppProps) {
                     } catch {}
                   }
                 } else if (act === 'next') {
-                  stopChildProcess(playerProcRef.current);
-                  playEpisode({ number: playingEp + 1 });
+                  void playEpisode({ number: playingEp + 1 });
                 } else if (act === 'prev') {
                   if (playingEp > 1) {
-                    stopChildProcess(playerProcRef.current);
-                    playEpisode({ number: playingEp - 1 });
+                    void playEpisode({ number: playingEp - 1 });
                   }
                 } else if (act === 'download') {
                   enqueueDownloads([{ number: playingEp }]);
                 } else if (act === 'provider' && playingProviders.length > 1) {
-                  stopChildProcess(playerProcRef.current);
+                  const prevTracker = playerTrackerRef.current;
+                  const prevProc = playerProcRef.current;
+                  const prevState = prevTracker?.getState();
+                  playerTrackerRef.current = null;
+                  playerProcRef.current = null;
                   const nextIdx = (playingProviderIndex + 1) % playingProviders.length;
                   setPlayingProviderIndex(nextIdx);
-                  launchProviderPlayback({
-                    provider: playingProviders[nextIdx],
-                    providerIndex: nextIdx,
-                    providerList: playingProviders,
-                    attempts: playingAttempts,
-                    settings,
-                    epNo: playingEp,
-                    malId: animeInfo?.malId,
-                    animeTitle: getAnimeDisplayTitle(animeInfo) || 'Anime',
-                    mode: audioType,
-                    onProcess: (p) => { playerProcRef.current = p; },
-                    onProviderSwitch: setPlayingProviderIndex,
-                    onStatus: (msg, type, loading = false) => setStatus({ message: msg, type, loading }),
+                  const meta = playingMetaRef.current;
+                  void stopActivePlayback(prevTracker, prevProc).then((stoppedState) => {
+                    const resumeState = stoppedState || prevState;
+                    void launchProviderPlayback({
+                      provider: playingProviders[nextIdx],
+                      providerIndex: nextIdx,
+                      providerList: playingProviders,
+                      attempts: playingAttempts,
+                      settings,
+                      epNo: playingEp,
+                      malId: animeInfo?.malId,
+                      animeTitle: getAnimeDisplayTitle(animeInfo) || 'Anime',
+                      mode: audioType,
+                      startTime: resumeState?.watchTime ? shouldResumeAt(resumeState.watchTime, resumeState.duration) : 0,
+                      initialWatchTime: resumeState?.watchTime || 0,
+                      initialDuration: resumeState?.duration || 0,
+                      onProcess: (p) => { playerProcRef.current = p; },
+                      onTracker: (t) => { playerTrackerRef.current = t; },
+                      onProgress: (st) => {
+                        if (meta) persistPlaybackProgress(meta, st, false);
+                      },
+                      onPlaybackClose: (st) => {
+                        if (meta) persistPlaybackProgress(meta, st, true);
+                      },
+                      onProviderSwitch: setPlayingProviderIndex,
+                      onStatus: (msg, type, loading = false) => setStatus({ message: msg, type, loading }),
+                    });
                   });
                 }
               }}
@@ -1080,17 +1229,44 @@ export function App({ version, initialQuery = '' }: AppProps) {
           {screen === 'auto-advance' && autoAdvanceData && (
             <SelectableList
               items={[
-                { value: 'resume', label: `Resume Episode ${autoAdvanceData.currentEp} (${autoAdvanceData.pct}%)`, icon: GLYPHS.play },
-                { value: 'next', label: `Start Next Episode ${autoAdvanceData.nextEp}`, icon: GLYPHS.bolt },
+                {
+                  value: 'resume',
+                  label: `Resume Episode ${autoAdvanceData.currentEp} at ${formatTimestamp(autoAdvanceData.watchTime)} (${autoAdvanceData.pct}%)`,
+                  icon: GLYPHS.play,
+                },
+                autoAdvanceData.nextEp !== null
+                  ? { value: 'next', label: `Start Next Episode ${autoAdvanceData.nextEp}`, icon: GLYPHS.bolt }
+                  : { value: 'restart', label: `Restart Episode ${autoAdvanceData.currentEp} from 0:00`, icon: GLYPHS.bolt },
                 { value: 'workspace', label: 'Open Anime Workspace', icon: GLYPHS.bullet },
               ]}
               onSelect={(item) => {
-                if (item.value === 'resume') playEpisode({ number: autoAdvanceData.currentEp });
-                else if (item.value === 'next') playEpisode({ number: autoAdvanceData.nextEp });
-                else replaceTop('anime-workspace');
+                if (item.value === 'resume') {
+                  void playEpisode(
+                    { number: autoAdvanceData.currentEp },
+                    animeInfo,
+                    autoAdvanceData.mode,
+                    { startTime: shouldResumeAt(autoAdvanceData.watchTime, autoAdvanceData.duration) }
+                  );
+                } else if (item.value === 'next' && autoAdvanceData.nextEp !== null) {
+                  void playEpisode(
+                    { number: autoAdvanceData.nextEp },
+                    animeInfo,
+                    autoAdvanceData.mode,
+                    { forceRestart: true }
+                  );
+                } else if (item.value === 'restart') {
+                  void playEpisode(
+                    { number: autoAdvanceData.currentEp },
+                    animeInfo,
+                    autoAdvanceData.mode,
+                    { forceRestart: true }
+                  );
+                } else {
+                  replaceTop('anime-workspace');
+                }
               }}
               onBack={goBack}
-              title={`Continue ${getAnimeDisplayTitle(animeInfo)}?`}
+              title={`Episode ${autoAdvanceData.currentEp} is ${autoAdvanceData.pct}% watched — ${getAnimeDisplayTitle(animeInfo)}`}
               accentColor={theme.cyan}
               width={layout.contentWidth}
               maxRows={6}

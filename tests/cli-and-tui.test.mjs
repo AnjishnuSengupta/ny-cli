@@ -598,3 +598,172 @@ test('Cloud Sync: normalizes website/API records, deduplicates AniList vs MAL ID
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('MPV Tracker: formats timestamps, builds resume/IPC args, preserves non-zero progress on merge, and tracks real IPC + EOF', async () => {
+  const net = await import('node:net');
+  const { EventEmitter } = await import('node:events');
+  const {
+    attachMpvProgressTracker,
+    computeWatchPercent,
+    formatTimestamp,
+    getMpvIpcSocketPath,
+    shouldResumeAt,
+  } = await import('../bin/lib/mpv-tracker.mjs');
+  const { buildPlayerCommandArgs } = await import('../bin/lib/commands.mjs');
+  const { reconcileHistoryLists } = await import('../bin/lib/cloud-sync.mjs');
+  const { mod: playerMod, cleanup: cleanupPlayer } = await importTsModule('src/services/player.ts');
+
+  try {
+    assert.equal(formatTimestamp(0), '0:00');
+    assert.equal(formatTimestamp(75), '1:15');
+    assert.equal(formatTimestamp(3665), '1:01:05');
+    assert.equal(computeWatchPercent(1300, 1440), 90);
+    assert.equal(computeWatchPercent(100, 0), 0);
+    assert.equal(shouldResumeAt(0, 1440), 0);
+    assert.equal(shouldResumeAt(2, 1440), 0);
+    assert.equal(shouldResumeAt(3, 1440), 3);
+    assert.equal(shouldResumeAt(1440, 1440), 1435);
+
+    const sockArg = '/tmp/ny-cli-test-ipc.sock';
+    const cliMpvArgs = buildPlayerCommandArgs('mpv', 'https://cdn.test/a.m3u8', {}, 'Frieren Ep 1', [], {
+      startTime: 125.9,
+      ipcSocketPath: sockArg,
+    });
+    assert.ok(cliMpvArgs.includes('--start=125'));
+    assert.ok(cliMpvArgs.includes(`--input-ipc-server=${sockArg}`));
+
+    const cliMpvNoResume = buildPlayerCommandArgs('mpv', 'https://cdn.test/a.m3u8', {}, 'Frieren Ep 1', [], {
+      startTime: 1.5,
+    });
+    assert.equal(cliMpvNoResume.some((a) => a.startsWith('--start=')), false);
+
+    const cliVlcArgs = buildPlayerCommandArgs('vlc', 'https://cdn.test/a.m3u8', {}, 'Frieren Ep 1', [], {
+      startTime: 90,
+    });
+    assert.ok(cliVlcArgs.includes('--start-time=90'));
+
+    const tuiMpvArgs = playerMod.buildPlayerArgs('mpv', 'https://cdn.test/a.m3u8', {}, 'Frieren Ep 1', [], {
+      startTime: 321,
+      ipcSocketPath: sockArg,
+    });
+    assert.ok(tuiMpvArgs.includes('--start=321'));
+    assert.ok(tuiMpvArgs.includes(`--input-ipc-server=${sockArg}`));
+
+    // Merge guard: newer entry for same episode with watchTime=0 must not wipe saved timestamp
+    const { merged } = reconcileHistoryLists(
+      [{ id: 'anilist::154587', title: 'Frieren', episode: 3, timestamp: 1000, category: 'sub', watchTime: 742, duration: 1440 }],
+      [{ id: 'anilist::154587', title: 'Frieren', episode: 3, timestamp: 5000, category: 'sub', watchTime: 0, duration: 0 }],
+    );
+    assert.equal(merged[0].watchTime, 742);
+    assert.equal(merged[0].duration, 1440);
+
+    // Mock IPC server test: poll time-pos/duration + natural EOF -> 100% + single onClose + socket cleanup
+    if (process.platform !== 'win32') {
+      const mockSock = getMpvIpcSocketPath();
+      let serverSocket = null;
+      const server = net.createServer((sock) => {
+        serverSocket = sock;
+        let buf = '';
+        sock.on('data', (chunk) => {
+          buf += chunk.toString('utf8');
+          let nl;
+          while ((nl = buf.indexOf('\n')) !== -1) {
+            const line = buf.slice(0, nl).trim();
+            buf = buf.slice(nl + 1);
+            if (!line) continue;
+            const msg = JSON.parse(line);
+            if (msg.command?.[0] === 'get_property' && msg.command[1] === 'time-pos') {
+              sock.write(`${JSON.stringify({ request_id: msg.request_id, error: 'success', data: 1296.4 })}\n`);
+            } else if (msg.command?.[0] === 'get_property' && msg.command[1] === 'duration') {
+              sock.write(`${JSON.stringify({ request_id: msg.request_id, error: 'success', data: 1440 })}\n`);
+            }
+          }
+        });
+      });
+      await new Promise((resolve) => server.listen(mockSock, resolve));
+
+      const fakeProc = Object.assign(new EventEmitter(), { pid: 999999, exitCode: null, signalCode: null });
+      let closeCalls = 0;
+      let closedState = null;
+      const tracker = attachMpvProgressTracker({
+        proc: fakeProc,
+        socketPath: mockSock,
+        pollMs: 100,
+        onClose: (st) => {
+          closeCalls++;
+          closedState = st;
+        },
+      });
+
+      await new Promise((r) => setTimeout(r, 220));
+      const midState = tracker.getState();
+      assert.equal(midState.watchTime, 1296);
+      assert.equal(midState.duration, 1440);
+      assert.equal(computeWatchPercent(midState.watchTime, midState.duration), 90);
+
+      // Simulate natural EOF before exit
+      serverSocket?.write(`${JSON.stringify({ event: 'end-file', reason: 'eof' })}\n`);
+      await new Promise((r) => setTimeout(r, 60));
+      fakeProc.exitCode = 0;
+      fakeProc.emit('exit', 0);
+      fakeProc.emit('close', 0);
+      await new Promise((r) => setTimeout(r, 50));
+      server.close();
+
+      assert.equal(closeCalls, 1);
+      assert.equal(closedState.eof, true);
+      assert.equal(closedState.watchTime, 1440);
+      assert.equal(closedState.duration, 1440);
+      assert.equal(fs.existsSync(mockSock), false);
+    }
+
+    // Real mpv integration smoke test when mpv and ffmpeg are available locally
+    const hasMpv = spawnSync('which', ['mpv'], { stdio: 'ignore' }).status === 0;
+    const hasFfmpeg = spawnSync('which', ['ffmpeg'], { stdio: 'ignore' }).status === 0;
+    if (hasMpv && hasFfmpeg && process.platform !== 'win32') {
+      const tmpClip = path.join(os.tmpdir(), `ny-cli-mpv-test-${process.pid}.mp4`);
+      const realSock = getMpvIpcSocketPath();
+      try {
+        const enc = spawnSync(
+          'ffmpeg',
+          ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=64x64:d=6', '-c:v', 'libx264', '-t', '6', tmpClip],
+          { stdio: 'ignore' }
+        );
+        assert.equal(enc.status, 0, 'ffmpeg failed to create synthetic test clip');
+
+        const realArgs = buildPlayerCommandArgs('mpv', tmpClip, {}, 'NY-CLI Test', [], {
+          startTime: 3,
+          ipcSocketPath: realSock,
+        });
+        realArgs.push('--no-config', '--vo=null', '--ao=null', '--hwdec=no', '--no-terminal', '--keep-open=no');
+        const mpvProc = spawn('mpv', realArgs, { stdio: 'ignore' });
+        let finalState = null;
+        const tracker = attachMpvProgressTracker({
+          proc: mpvProc,
+          socketPath: realSock,
+          pollMs: 120,
+          onClose: (st) => {
+            finalState = st;
+          },
+        });
+
+        const deadline = Date.now() + 4000;
+        while (Date.now() < deadline) {
+          const st = tracker.getState();
+          if (st.watchTime >= 3 && st.duration >= 5) break;
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        const stopped = await tracker.stopPlayerGracefully();
+        const observed = finalState || stopped;
+        assert.ok(observed.watchTime >= 3, `Expected real mpv watchTime >= 3, got ${observed.watchTime}`);
+        assert.ok(observed.duration >= 5, `Expected real mpv duration >= 5, got ${observed.duration}`);
+        assert.equal(fs.existsSync(realSock), false);
+      } finally {
+        try { fs.rmSync(tmpClip, { force: true }); } catch {}
+        try { fs.rmSync(realSock, { force: true }); } catch {}
+      }
+    }
+  } finally {
+    cleanupPlayer();
+  }
+});

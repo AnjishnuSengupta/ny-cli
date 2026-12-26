@@ -4,7 +4,7 @@ import { DEFAULT_UA, normalizeSubtitleTracksList, providerFetch } from './utils.
 export const name = 'kickassanime';
 export const tier = 1;
 
-const KAA_BASE = 'https://kaa.lt';
+const KAA_BASE = 'https://kaa.al';
 
 function fixUrl(raw, base) {
   const url = String(raw || '').trim().replace(/\\\//g, '/').replace(/^(https?:)\/\/+/, '$1//');

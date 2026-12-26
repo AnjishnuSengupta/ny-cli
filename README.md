@@ -6,7 +6,7 @@
 
 <br/>
 
-[![Version](https://img.shields.io/badge/v8.0.2-a855f7?style=flat-square&label=release)](https://github.com/AnjishnuSengupta/ny-cli/releases)
+[![Version](https://img.shields.io/badge/v8.1.0-a855f7?style=flat-square&label=release)](https://github.com/AnjishnuSengupta/ny-cli/releases)
 [![npm](https://img.shields.io/npm/v/@anjishnusengupta/ny-cli?style=flat-square&color=22c55e&label=npm)](https://www.npmjs.com/package/@anjishnusengupta/ny-cli)
 [![Node](https://img.shields.io/badge/node-%3E%3D20.18.0-339933?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org)
 [![License](https://img.shields.io/badge/MIT-3b82f6?style=flat-square&label=license)](LICENSE)
@@ -26,6 +26,11 @@
 ---
 
 <br/>
+
+## What's New in v8.1.0
+- **MPV Timestamp Tracking & Resume**: Tracks live `time-pos` and `duration` via `mpv` JSON IPC (`--input-ipc-server`), saves on close/stop/EOF (plus periodic checkpoints) to local storage and cloud sync without overwriting existing progress on launch, and resumes playback with `--start=<seconds>` (`--start-time` for VLC).
+- **Smart Continue Watching & ≥ 90% Prompt**: Clicking Continue Watching auto-resumes episodes below 90% right where you left off; episodes at or past 90% ask whether to resume from the saved timestamp or start the next episode (or restart from `0:00` if no next episode exists).
+- **Upgraded Direct/HLS Providers (from `nyanime` `40d99fb`)**: Extracts all `anikoto.tv` HLS slots (`anikoto`, `anikoto-bcdn`, `vidtube`) with `skip_data`, updates `hianime.fm` and `kaa.al` domains, promotes KickAssAnime to fast Tier 1, validates MegaPlay `.m3u8` URLs and skip tuples, and deduplicates stream candidates by `origin + pathname`.
 
 ## What's New in v8.0.2
 - **AniList Title Backfill**: Automatically resolves missing or placeholder `Anime #<id>` titles from AniList when reading watch history via direct Firestore fallback, keeping Continue Watching titles clean.
@@ -394,7 +399,7 @@ Run `ny-cli --doctor` anytime to verify your environment:
 ```
 ny-cli doctor
 =============
-Package Version: 8.0.2
+Package Version: 8.1.0
 Node.js:         v22.23.1 (supported: >=20.18.0)
 UI Runtime:      node (v22.23.1)
 Config Dir:      ~/.config/ny-cli (writable)
@@ -408,7 +413,7 @@ Checking DNS Layers:
   Active (cloudflare-doh): PASS via cloudflare-doh:1.1.1.1
 
 Checking Backend:
-  Backend:       PASS - started successfully on port 43299 (reported v8.0.2)
+  Backend:       PASS - started successfully on port 43299 (reported v8.1.0)
 
 Checking Network Endpoints:
   AniList:       reachable (200 OK)

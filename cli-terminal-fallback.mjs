@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 
 // cli-terminal.tsx
-import path7 from "node:path";
+import path8 from "node:path";
 import { fileURLToPath } from "node:url";
 import React18 from "react";
 import { render } from "ink";
@@ -993,6 +993,22 @@ function saveToHistory(entry) {
   } catch {
   }
 }
+function saveWatchProgress(animeId, episode, watchTime, duration) {
+  try {
+    ensureDirs();
+    let progress = {};
+    if (fs3.existsSync(progressFile)) {
+      progress = JSON.parse(fs3.readFileSync(progressFile, "utf8")) || {};
+    }
+    progress[`${animeId}:${episode}`] = { watchTime, duration, updated: Date.now() };
+    fs3.writeFileSync(progressFile, JSON.stringify(progress, null, 2), { mode: 384 });
+    try {
+      fs3.chmodSync(progressFile, 384);
+    } catch {
+    }
+  } catch {
+  }
+}
 function getWatchProgress(animeId, episode) {
   try {
     if (!fs3.existsSync(progressFile)) return null;
@@ -1045,9 +1061,314 @@ function isInMyList(id) {
   return getMyList().some((i) => i.id === id);
 }
 
-// bin/lib/cloud-sync.mjs
-import fs4 from "node:fs";
+// bin/lib/mpv-tracker.mjs
 import crypto2 from "node:crypto";
+import fs4 from "node:fs";
+import net from "node:net";
+import os4 from "node:os";
+import path4 from "node:path";
+import { spawnSync } from "node:child_process";
+function getMpvIpcSocketPath() {
+  const id = `${process.pid}-${crypto2.randomBytes(4).toString("hex")}`;
+  if (process.platform === "win32") {
+    return `\\\\.\\pipe\\ny-cli-mpv-${id}`;
+  }
+  return path4.join(os4.tmpdir(), `ny-cli-mpv-${id}.sock`);
+}
+function formatTimestamp(seconds) {
+  const total = Math.max(0, Math.floor(Number(seconds) || 0));
+  const hrs = Math.floor(total / 3600);
+  const mins = Math.floor(total % 3600 / 60);
+  const secs = total % 60;
+  if (hrs > 0) {
+    return `${hrs}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+  return `${mins}:${String(secs).padStart(2, "0")}`;
+}
+function shouldResumeAt(watchTime, duration = 0) {
+  const pos = Math.floor(Number(watchTime) || 0);
+  if (pos <= 2) return 0;
+  const dur = Math.floor(Number(duration) || 0);
+  if (dur > 0 && pos >= dur) return Math.max(0, dur - 5);
+  return pos;
+}
+function forceKillProcess(proc) {
+  if (!proc?.pid) return;
+  try {
+    if (os4.platform() === "win32") {
+      spawnSync("taskkill", ["/PID", String(proc.pid), "/T", "/F"], { stdio: "ignore" });
+    } else {
+      process.kill(proc.pid, "SIGKILL");
+    }
+  } catch {
+  }
+}
+function removeSocketFile(socketPath) {
+  if (!socketPath || process.platform === "win32") return;
+  try {
+    if (fs4.existsSync(socketPath)) fs4.unlinkSync(socketPath);
+  } catch {
+  }
+}
+function attachMpvProgressTracker(opts) {
+  const {
+    proc,
+    socketPath,
+    initialWatchTime = 0,
+    initialDuration = 0,
+    pollMs = 2e3,
+    flushIntervalMs = 15e3,
+    onProgress,
+    onClose
+  } = opts;
+  let watchTime = Math.max(0, Number(initialWatchTime) || 0);
+  let duration = Math.max(0, Number(initialDuration) || 0);
+  let eof = false;
+  let socket = null;
+  let connected = false;
+  let recvBuffer = "";
+  let reqId = 1;
+  const pending = /* @__PURE__ */ new Map();
+  let retryTimer = null;
+  let pollTimer = null;
+  let closed = false;
+  let finalized = false;
+  let connectAttempts = 0;
+  const maxConnectAttempts = 400;
+  let lastFlushTime = Date.now();
+  let lastFlushPos = watchTime;
+  const getState = () => {
+    const dur = duration > 0 ? Math.floor(duration) : 0;
+    const rawPos = Math.max(0, Math.floor(watchTime));
+    const clampedPos = dur > 0 ? Math.min(dur, rawPos) : rawPos;
+    return { watchTime: clampedPos, duration: dur, eof };
+  };
+  const maybeFlushProgress = () => {
+    if (!onProgress || closed) return;
+    const now = Date.now();
+    const state = getState();
+    if (state.watchTime <= 0 && state.duration <= 0) return;
+    if (Math.abs(state.watchTime - lastFlushPos) >= 5 && now - lastFlushTime >= flushIntervalMs) {
+      lastFlushTime = now;
+      lastFlushPos = state.watchTime;
+      try {
+        onProgress({ ...state, final: false });
+      } catch {
+      }
+    }
+  };
+  const resolveAllPending = () => {
+    for (const [, entry] of pending) {
+      clearTimeout(entry.timer);
+      entry.resolve(void 0);
+    }
+    pending.clear();
+  };
+  const handleMessage = (msg) => {
+    if (!msg || typeof msg !== "object") return;
+    if (msg.event === "end-file") {
+      if (msg.reason === "eof") {
+        eof = true;
+        if (duration > 0) {
+          watchTime = duration;
+        }
+      }
+      return;
+    }
+    if (typeof msg.request_id === "number" && pending.has(msg.request_id)) {
+      const entry = pending.get(msg.request_id);
+      pending.delete(msg.request_id);
+      clearTimeout(entry.timer);
+      if (msg.error === "success") {
+        if (entry.prop === "time-pos" && typeof msg.data === "number" && Number.isFinite(msg.data) && msg.data >= 0) {
+          watchTime = msg.data;
+          maybeFlushProgress();
+        } else if (entry.prop === "duration" && typeof msg.data === "number" && Number.isFinite(msg.data) && msg.data > 0) {
+          duration = msg.data;
+          if (eof) watchTime = duration;
+          maybeFlushProgress();
+        }
+      }
+      entry.resolve(msg.data);
+    }
+  };
+  const sendGetProperty = (prop, timeoutMs = 400) => {
+    return new Promise((resolve) => {
+      if (!socket || !connected || socket.destroyed || !socket.writable) {
+        resolve(void 0);
+        return;
+      }
+      const id = reqId++;
+      const timer = setTimeout(() => {
+        if (pending.has(id)) {
+          pending.delete(id);
+          resolve(void 0);
+        }
+      }, timeoutMs);
+      pending.set(id, { prop, resolve, timer });
+      try {
+        socket.write(`${JSON.stringify({ command: ["get_property", prop], request_id: id })}
+`);
+      } catch {
+        clearTimeout(timer);
+        pending.delete(id);
+        resolve(void 0);
+      }
+    });
+  };
+  const queryNow = async (timeoutMs = 300) => {
+    if (connected && socket && !socket.destroyed && socket.writable) {
+      await Promise.allSettled([
+        sendGetProperty("duration", timeoutMs),
+        sendGetProperty("time-pos", timeoutMs)
+      ]);
+    }
+    return getState();
+  };
+  const pollOnce = () => {
+    if (closed || !connected) return;
+    void sendGetProperty("duration", 500);
+    void sendGetProperty("time-pos", 500);
+  };
+  const cleanup = () => {
+    closed = true;
+    if (retryTimer) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+    resolveAllPending();
+    if (socket && !socket.destroyed) {
+      try {
+        socket.destroy();
+      } catch {
+      }
+    }
+    connected = false;
+    removeSocketFile(socketPath);
+  };
+  const finalize = () => {
+    if (finalized) return;
+    finalized = true;
+    const state = getState();
+    cleanup();
+    if (onClose) {
+      try {
+        onClose(state);
+      } catch {
+      }
+    }
+  };
+  const scheduleReconnect = () => {
+    if (closed || finalized) return;
+    if (connectAttempts >= maxConnectAttempts) return;
+    connectAttempts++;
+    retryTimer = setTimeout(tryConnect, 150);
+    if (retryTimer.unref) retryTimer.unref();
+  };
+  const tryConnect = () => {
+    if (closed || finalized) return;
+    if (process.platform !== "win32" && !fs4.existsSync(socketPath)) {
+      scheduleReconnect();
+      return;
+    }
+    const client = net.createConnection(socketPath);
+    socket = client;
+    recvBuffer = "";
+    client.on("connect", () => {
+      if (closed) {
+        client.destroy();
+        return;
+      }
+      connected = true;
+      pollOnce();
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = setInterval(pollOnce, pollMs);
+      if (pollTimer.unref) pollTimer.unref();
+    });
+    client.on("data", (chunk) => {
+      recvBuffer += chunk.toString("utf8");
+      let nlIdx;
+      while ((nlIdx = recvBuffer.indexOf("\n")) !== -1) {
+        const line = recvBuffer.slice(0, nlIdx).trim();
+        recvBuffer = recvBuffer.slice(nlIdx + 1);
+        if (!line) continue;
+        try {
+          handleMessage(JSON.parse(line));
+        } catch {
+        }
+      }
+    });
+    client.on("error", () => {
+      connected = false;
+      resolveAllPending();
+      if (!closed && !finalized) {
+        if (pollTimer) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+        }
+        scheduleReconnect();
+      }
+    });
+    client.on("close", () => {
+      connected = false;
+      resolveAllPending();
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    });
+  };
+  proc.once("exit", () => {
+    setTimeout(finalize, 20);
+  });
+  proc.once("close", finalize);
+  tryConnect();
+  const stopPlayerGracefully = async () => {
+    if (finalized) return getState();
+    const state = await queryNow(300);
+    if (socket && connected && !socket.destroyed && socket.writable) {
+      try {
+        socket.write(`${JSON.stringify({ command: ["quit"] })}
+`);
+      } catch {
+      }
+    }
+    const alreadyExited = proc.exitCode !== null || proc.signalCode !== null;
+    if (!alreadyExited && proc.pid) {
+      await new Promise((resolve) => {
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(killTimer);
+          resolve(void 0);
+        };
+        const killTimer = setTimeout(() => {
+          forceKillProcess(proc);
+          setTimeout(finish, 80);
+        }, 500);
+        if (killTimer.unref) killTimer.unref();
+        proc.once("exit", finish);
+      });
+    }
+    finalize();
+    return getState().watchTime > 0 || getState().duration > 0 ? getState() : state;
+  };
+  return {
+    getState,
+    queryNow,
+    stopPlayerGracefully,
+    cleanup
+  };
+}
+
+// bin/lib/cloud-sync.mjs
+import fs5 from "node:fs";
+import crypto3 from "node:crypto";
 import http from "node:http";
 import { spawn } from "node:child_process";
 function getFirebaseClientConfig() {
@@ -1071,8 +1392,8 @@ function getNyanimeApiBases() {
 }
 function readAuthState(filePath = authFile) {
   try {
-    if (!fs4.existsSync(filePath)) return { username: "", uid: "", idToken: "", refreshToken: "" };
-    const lines = fs4.readFileSync(filePath, "utf8").trim().split("\n");
+    if (!fs5.existsSync(filePath)) return { username: "", uid: "", idToken: "", refreshToken: "" };
+    const lines = fs5.readFileSync(filePath, "utf8").trim().split("\n");
     return {
       username: lines[0] || "",
       uid: lines[1] || "",
@@ -1090,13 +1411,13 @@ ${uid || ""}
 ${idToken || ""}
 ${refreshToken || ""}
 `;
-  fs4.writeFileSync(filePath, content, { mode: 384 });
+  fs5.writeFileSync(filePath, content, { mode: 384 });
   ensureSecureFiles();
 }
 function readHistoryFile(filePath = historyFile) {
   try {
-    if (!fs4.existsSync(filePath)) return [];
-    const content = fs4.readFileSync(filePath, "utf8");
+    if (!fs5.existsSync(filePath)) return [];
+    const content = fs5.readFileSync(filePath, "utf8");
     return content.trim().split("\n").filter(Boolean).map((line) => {
       const parts = line.split("|");
       return {
@@ -1117,9 +1438,9 @@ function readHistoryFile(filePath = historyFile) {
 function writeHistoryFile(entries, filePath = historyFile) {
   ensureDirs();
   const content = entries.slice(0, 50).map((h) => `${h.id}|${h.title}|${h.episode}|${h.timestamp}|${h.category}|${h.watchTime || 0}|${h.duration || 0}|${h.totalEpisodes || 0}`).join("\n");
-  fs4.writeFileSync(filePath, content, { mode: 384 });
+  fs5.writeFileSync(filePath, content, { mode: 384 });
   try {
-    fs4.chmodSync(filePath, 384);
+    fs5.chmodSync(filePath, 384);
   } catch {
   }
 }
@@ -1127,8 +1448,8 @@ function syncProgressFileFromHistory(entries, filePath = progressFile) {
   try {
     ensureDirs();
     let progress = {};
-    if (fs4.existsSync(filePath)) {
-      progress = JSON.parse(fs4.readFileSync(filePath, "utf8")) || {};
+    if (fs5.existsSync(filePath)) {
+      progress = JSON.parse(fs5.readFileSync(filePath, "utf8")) || {};
     }
     let dirty = false;
     for (const h of entries) {
@@ -1146,9 +1467,9 @@ function syncProgressFileFromHistory(entries, filePath = progressFile) {
       }
     }
     if (dirty) {
-      fs4.writeFileSync(filePath, JSON.stringify(progress, null, 2), { mode: 384 });
+      fs5.writeFileSync(filePath, JSON.stringify(progress, null, 2), { mode: 384 });
       try {
-        fs4.chmodSync(filePath, 384);
+        fs5.chmodSync(filePath, 384);
       } catch {
       }
     }
@@ -1321,14 +1642,18 @@ function isNewerOrFurther(candidate, current) {
   return cTs > curTs;
 }
 function mergeTwoEntries(base, winner, fallback) {
+  const sameEp = (Number(winner.episode) || 1) === (Number(fallback.episode) || 1);
+  const winnerWt = Number(winner.watchTime) || 0;
+  const fallbackWt = Number(fallback.watchTime) || 0;
+  const preserveFallbackProgress = sameEp && winnerWt === 0 && fallbackWt > 0;
   return {
     id: preferCanonicalId(winner.id, fallback.id),
     title: winner.title && !/^Anime #\d+$/.test(winner.title) ? winner.title : fallback.title || winner.title,
     episode: winner.episode || fallback.episode || 1,
     timestamp: Math.max(Number(winner.timestamp) || 0, Number(fallback.timestamp) || 0) || Date.now(),
     category: winner.category || fallback.category || "sub",
-    watchTime: winner.watchTime ?? fallback.watchTime ?? 0,
-    duration: winner.duration || fallback.duration || 0,
+    watchTime: preserveFallbackProgress ? fallbackWt : winner.watchTime ?? fallback.watchTime ?? 0,
+    duration: preserveFallbackProgress ? Number(fallback.duration) || Number(winner.duration) || 0 : winner.duration || fallback.duration || 0,
     totalEpisodes: Math.max(Number(winner.totalEpisodes) || 0, Number(fallback.totalEpisodes) || 0),
     ...winner.anilistId || fallback.anilistId ? { anilistId: winner.anilistId || fallback.anilistId } : {},
     ...winner.malId || fallback.malId ? { malId: winner.malId || fallback.malId } : {}
@@ -1906,7 +2231,7 @@ async function mergeCloudHistory(options = {}) {
   }
 }
 function startOAuthLoopbackServer(callbacks) {
-  const loginState = crypto2.randomBytes(16).toString("hex");
+  const loginState = crypto3.randomBytes(16).toString("hex");
   const fb = getFirebaseClientConfig();
   let server = null;
   let timeoutId = null;
@@ -2113,13 +2438,13 @@ function startOAuthLoopbackServer2(callbacks) {
 }
 
 // src/services/player.ts
-import fs6 from "node:fs";
-import os4 from "node:os";
-import { spawn as spawn2, spawnSync } from "node:child_process";
+import fs7 from "node:fs";
+import os5 from "node:os";
+import { spawn as spawn2, spawnSync as spawnSync2 } from "node:child_process";
 
 // skip.mjs
-import fs5 from "node:fs";
-import path4 from "node:path";
+import fs6 from "node:fs";
+import path5 from "node:path";
 var ANISKIP_BASE = "https://api.aniskip.com/v2/skip-times";
 var TIMEOUT_MS = 3e3;
 async function fetchSkipTimes(malId, episodeNumber, episodeLength = 0, parentSignal) {
@@ -2193,11 +2518,11 @@ title=${ch.title}
 }
 function getChapterFilePath(malId, episodeNumber) {
   const mId = String(malId).replace(/^mal::/, "");
-  return path4.join(stateDir, `chapters_${mId}_${episodeNumber}.ffmetadata`);
+  return path5.join(stateDir, `chapters_${mId}_${episodeNumber}.ffmetadata`);
 }
 function getAutoSkipScriptPath() {
   ensureDirs();
-  const scriptPath = path4.join(stateDir, "aniskip.lua");
+  const scriptPath = path5.join(stateDir, "aniskip.lua");
   const luaScript = `
 -- NY-CLI AniSkip Auto-Skip Script
 mp.observe_property("chapter-metadata/by-key/title", "string", function(name, title)
@@ -2214,7 +2539,7 @@ mp.observe_property("chapter-metadata/by-key/title", "string", function(name, ti
 end)
 `.trim() + "\n";
   try {
-    fs5.writeFileSync(scriptPath, luaScript, "utf8");
+    fs6.writeFileSync(scriptPath, luaScript, "utf8");
   } catch {
   }
   return scriptPath;
@@ -2233,7 +2558,7 @@ async function getMpvSkipArgs(malId, episodeNumber, skipMode, options = {}) {
     if (!metadataContent) return [];
     ensureDirs();
     const chapterFilePath = getChapterFilePath(malId, episodeNumber);
-    fs5.writeFileSync(chapterFilePath, metadataContent, "utf8");
+    fs6.writeFileSync(chapterFilePath, metadataContent, "utf8");
     const args = [`--chapters-file=${chapterFilePath}`];
     if (mode === "auto") {
       const scriptPath = getAutoSkipScriptPath();
@@ -2249,7 +2574,7 @@ async function getMpvSkipArgs(malId, episodeNumber, skipMode, options = {}) {
 function getPlayerCommand() {
   for (const cmd of ["mpv", "vlc", "iina"]) {
     try {
-      const result = spawnSync("which", [cmd], { encoding: "utf8" });
+      const result = spawnSync2("which", [cmd], { encoding: "utf8" });
       if (result.status === 0 && result.stdout.trim()) return cmd;
     } catch {
     }
@@ -2262,8 +2587,8 @@ function resolvePlayerCommand(settings) {
 }
 function isWebTorrentAvailable() {
   try {
-    const bin = os4.platform() === "win32" ? "webtorrent.cmd" : "webtorrent";
-    const res = spawnSync(bin, ["--version"], { stdio: "ignore" });
+    const bin = os5.platform() === "win32" ? "webtorrent.cmd" : "webtorrent";
+    const res = spawnSync2(bin, ["--version"], { stdio: "ignore" });
     return res.status === 0;
   } catch {
     return false;
@@ -2304,6 +2629,7 @@ function normalizeSubtitleTracks(rawTracks, fallbackSubtitle) {
 }
 function buildPlayerArgs(player, url, headers, title, subtitlesInput, options) {
   const tracks = Array.isArray(subtitlesInput) ? normalizeSubtitleTracks(subtitlesInput) : subtitlesInput ? [{ src: subtitlesInput, label: "English", lang: "en", default: true }] : [];
+  const startSec = options?.startTime && options.startTime > 2 ? Math.floor(options.startTime) : 0;
   if (player === "vlc") {
     const args2 = [url];
     if (headers?.Referer) args2.push(`--http-referrer=${headers.Referer}`);
@@ -2315,6 +2641,7 @@ function buildPlayerArgs(player, url, headers, title, subtitlesInput, options) {
     } else if (options?.audioType === "dub") {
       args2.push("--audio-language=en,eng");
     }
+    if (startSec > 0) args2.push(`--start-time=${startSec}`);
     args2.push("--play-and-exit");
     return args2;
   }
@@ -2348,16 +2675,32 @@ function buildPlayerArgs(player, url, headers, title, subtitlesInput, options) {
     const shaders = getAnime4kShaders(options.anime4kMode || "A");
     if (shaders) args.push(`--glsl-shaders=${shaders}`);
   }
+  if (startSec > 0) {
+    args.push(`--start=${startSec}`);
+  }
+  if (options?.ipcSocketPath) {
+    args.push(`--input-ipc-server=${options.ipcSocketPath}`);
+  }
   if (options?.skipArgs?.length) {
     args.push(...options.skipArgs);
   }
   return args;
 }
+async function stopActivePlayback(tracker, proc) {
+  if (tracker) {
+    try {
+      return await tracker.stopPlayerGracefully();
+    } catch {
+    }
+  }
+  stopChildProcess(proc);
+  return null;
+}
 function stopChildProcess(proc) {
   if (!proc?.pid) return;
   try {
-    if (os4.platform() === "win32") {
-      spawnSync("taskkill", ["/PID", String(proc.pid), "/T", "/F"], { stdio: "ignore" });
+    if (os5.platform() === "win32") {
+      spawnSync2("taskkill", ["/PID", String(proc.pid), "/T", "/F"], { stdio: "ignore" });
     } else {
       process.kill(proc.pid, "SIGKILL");
     }
@@ -2375,9 +2718,9 @@ async function resolveEpisodeProviders(opts) {
   const year = animeInfo?.year || "";
   const providers = [];
   const localFile = getLocalEpisodePath(animeTitle, epNo, settings);
-  if (fs6.existsSync(localFile)) {
+  if (fs7.existsSync(localFile)) {
     const localVtt = localFile.replace(/\.mp4$/i, ".vtt");
-    const localSubs = fs6.existsSync(localVtt) ? [{ src: localVtt, label: "English", lang: "en", default: true }] : [];
+    const localSubs = fs7.existsSync(localVtt) ? [{ src: localVtt, label: "English", lang: "en", default: true }] : [];
     providers.push({
       name: "Local File (Downloaded)",
       type: "direct",
@@ -2459,7 +2802,13 @@ async function launchProviderPlayback(opts) {
     malId,
     animeTitle,
     mode,
+    startTime,
+    initialWatchTime,
+    initialDuration,
     onProcess,
+    onTracker,
+    onProgress,
+    onPlaybackClose,
     onProviderSwitch,
     onStatus
   } = opts;
@@ -2470,7 +2819,7 @@ async function launchProviderPlayback(opts) {
       const next = providerList[nextIdx];
       onProviderSwitch(nextIdx);
       onStatus(`${provider.name} failed (${reason}). Trying ${next.name}...`, "warning", true);
-      launchProviderPlayback({ ...opts, provider: next, providerIndex: nextIdx });
+      void launchProviderPlayback({ ...opts, provider: next, providerIndex: nextIdx });
     } else {
       const summary = attempts.length ? attempts.map((a) => `${a.provider}: ${a.error || (a.success ? "ok" : "failed")}`).join("; ") : reason;
       onStatus(`All candidates failed: ${summary}`, "error", false);
@@ -2482,7 +2831,7 @@ async function launchProviderPlayback(opts) {
       return;
     }
     onStatus(`Starting ${provider.name}...`, "success", false);
-    const wtCmd = os4.platform() === "win32" ? "webtorrent.cmd" : "webtorrent";
+    const wtCmd = os5.platform() === "win32" ? "webtorrent.cmd" : "webtorrent";
     const playerFlag = cmd === "vlc" ? "--vlc" : "--mpv";
     const proc2 = spawn2(wtCmd, [provider.magnet || provider.url, playerFlag], { stdio: "ignore", detached: true, shell: false });
     onProcess(proc2);
@@ -2516,26 +2865,58 @@ async function launchProviderPlayback(opts) {
     } catch {
     }
   }
+  const ipcSocketPath = cmd === "mpv" ? getMpvIpcSocketPath() : void 0;
   const subInput = provider.subtitles?.length ? provider.subtitles : provider.subtitle;
   const args = buildPlayerArgs(cmd, provider.url, provider.headers, `${animeTitle}, Episode ${epNo}`, subInput, {
     audioType: mode,
     skipArgs,
     anime4k: settings.anime4k,
-    anime4kMode: settings.anime4kMode
+    anime4kMode: settings.anime4kMode,
+    startTime,
+    ipcSocketPath
   });
   const proc = spawn2(cmd, args, { stdio: "ignore" });
   onProcess(proc);
   let fiveSecPassed = false;
+  let fallingBack = false;
   const timer = setTimeout(() => {
     fiveSecPassed = true;
   }, 5e3);
+  if (timer.unref) timer.unref();
+  let tracker = null;
+  if (cmd === "mpv" && ipcSocketPath) {
+    tracker = attachMpvProgressTracker({
+      proc,
+      socketPath: ipcSocketPath,
+      initialWatchTime: initialWatchTime ?? (startTime && startTime > 2 ? startTime : 0),
+      initialDuration: initialDuration ?? 0,
+      onProgress: (state) => {
+        if (!fallingBack) onProgress?.(state);
+      },
+      onClose: (state) => {
+        onTracker?.(null);
+        if (!fallingBack) {
+          onPlaybackClose?.(state);
+        }
+      }
+    });
+    onTracker?.(tracker);
+  } else {
+    onTracker?.(null);
+  }
   proc.on("error", (err) => {
     clearTimeout(timer);
+    fallingBack = true;
+    tracker?.cleanup();
+    onTracker?.(null);
     tryNext(`Launch error: ${err.message}`);
   });
   proc.on("exit", (code) => {
     clearTimeout(timer);
     if (!fiveSecPassed && code !== 0 && code !== null) {
+      fallingBack = true;
+      tracker?.cleanup();
+      onTracker?.(null);
       tryNext(`Player exited with code ${code}`);
     }
   });
@@ -2561,13 +2942,13 @@ function launchTrailer(animeInfo, settings) {
 }
 
 // src/services/downloader.ts
-import fs7 from "node:fs";
-import os5 from "node:os";
-import path5 from "node:path";
-import { spawn as spawn3, spawnSync as spawnSync2 } from "node:child_process";
+import fs8 from "node:fs";
+import os6 from "node:os";
+import path6 from "node:path";
+import { spawn as spawn3, spawnSync as spawnSync3 } from "node:child_process";
 function hasTool(cmd, flag = "--version") {
   try {
-    return spawnSync2(cmd, [flag], { stdio: "pipe" }).status === 0;
+    return spawnSync3(cmd, [flag], { stdio: "pipe" }).status === 0;
   } catch {
     return false;
   }
@@ -2577,7 +2958,7 @@ async function executeDownloadTask(task, settings, onPatch) {
     const epIdParts = String(task.id || "").split("::");
     const malId = task.malId || (epIdParts[0] === "ep" && epIdParts[1] === "jikan" ? Number(epIdParts[2]) : epIdParts[0] === "ep" && !isNaN(Number(epIdParts[1])) ? Number(epIdParts[1]) : void 0);
     const safeTitle = (task.animeTitle || "Anime").replace(/[^a-zA-Z0-9_\-]/g, "_");
-    const outDir = path5.join(getEffectiveDownloadDir(settings), safeTitle);
+    const outDir = path6.join(getEffectiveDownloadDir(settings), safeTitle);
     const qParams = new URLSearchParams({
       title: task.animeTitle,
       epNo: String(task.episodeNumber),
@@ -2631,9 +3012,9 @@ async function executeDownloadTask(task, settings, onPatch) {
         onPatch({ status: "error", message: "WebTorrent CLI not installed (npm install -g webtorrent-cli)." });
         return;
       }
-      if (!fs7.existsSync(outDir)) fs7.mkdirSync(outDir, { recursive: true });
+      if (!fs8.existsSync(outDir)) fs8.mkdirSync(outDir, { recursive: true });
       onPatch({ message: "Downloading Torrent..." });
-      const wtCmd = os5.platform() === "win32" ? "webtorrent.cmd" : "webtorrent";
+      const wtCmd = os6.platform() === "win32" ? "webtorrent.cmd" : "webtorrent";
       const wtProcess = spawn3(wtCmd, ["download", magnetLink, "-o", outDir], { shell: false });
       let lastProgress = -1;
       let finished = false;
@@ -2706,8 +3087,8 @@ async function executeDownloadTask(task, settings, onPatch) {
       onPatch({ status: "error", message: "Install ffmpeg or yt-dlp to download streams." });
       return;
     }
-    if (!fs7.existsSync(outDir)) fs7.mkdirSync(outDir, { recursive: true });
-    const filename = path5.join(outDir, `${safeTitle}_Ep${task.episodeNumber}.mp4`);
+    if (!fs8.existsSync(outDir)) fs8.mkdirSync(outDir, { recursive: true });
+    const filename = path6.join(outDir, `${safeTitle}_Ep${task.episodeNumber}.mp4`);
     let subFilename = "";
     if (subUrl) {
       try {
@@ -2719,8 +3100,8 @@ async function executeDownloadTask(task, settings, onPatch) {
         if (subRes.ok) {
           const vttContent = await subRes.text();
           if (vttContent && (vttContent.includes("WEBVTT") || vttContent.includes("-->"))) {
-            subFilename = path5.join(outDir, `${safeTitle}_Ep${task.episodeNumber}.vtt`);
-            fs7.writeFileSync(subFilename, vttContent, "utf8");
+            subFilename = path6.join(outDir, `${safeTitle}_Ep${task.episodeNumber}.vtt`);
+            fs8.writeFileSync(subFilename, vttContent, "utf8");
           }
         }
       } catch {
@@ -2747,7 +3128,7 @@ async function executeDownloadTask(task, settings, onPatch) {
         customHeaders += "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36\r\n";
       }
       ffmpegArgs.push("-headers", customHeaders);
-      if (subFilename && fs7.existsSync(subFilename)) {
+      if (subFilename && fs8.existsSync(subFilename)) {
         ffmpegArgs.push(
           "-i",
           streamUrl,
@@ -3702,7 +4083,7 @@ import React9 from "react";
 import { Box as Box9, Text as Text9 } from "ink";
 
 // src/tui/components/AnimeArtwork.tsx
-import fs8 from "node:fs";
+import fs9 from "node:fs";
 import { createRequire } from "node:module";
 import React8, { useContext, useEffect as useEffect6, useState as useState6 } from "react";
 import { Box as Box8, Text as Text8 } from "ink";
@@ -3851,11 +4232,11 @@ function AnimeArtwork({ title, imageUrl, width = 24, height = 11 }) {
     async function loadFromUrl(url) {
       const cached = getArtworkCachePath(url);
       let buf = null;
-      if (fs8.existsSync(cached)) {
+      if (fs9.existsSync(cached)) {
         try {
-          const existing = fs8.readFileSync(cached);
+          const existing = fs9.readFileSync(cached);
           if (isValidImageBuffer(existing)) buf = existing;
-          else fs8.unlinkSync(cached);
+          else fs9.unlinkSync(cached);
         } catch {
         }
       }
@@ -3863,7 +4244,7 @@ function AnimeArtwork({ title, imageUrl, width = 24, height = 11 }) {
         buf = await fetchImageBuffer(url);
         if (!buf) return false;
         try {
-          fs8.writeFileSync(cached, buf);
+          fs9.writeFileSync(cached, buf);
         } catch {
         }
       }
@@ -4098,7 +4479,10 @@ function HomeHubScreen({
   const spotlightItem = trendingItems.length > 0 ? trendingItems[spotlightIndex % trendingItems.length] : void 0;
   const latest = history[0];
   const latestProg = latest ? getWatchProgress(latest.id, latest.episode) : null;
-  const latestPct = latestProg ? getWatchPercentage(latestProg.watchTime, latestProg.duration) : 0;
+  const latestWatchTime = latestProg?.watchTime || latest?.watchTime || 0;
+  const latestDuration = latestProg?.duration || latest?.duration || 0;
+  const latestPct = getWatchPercentage(latestWatchTime, latestDuration);
+  const latestTimeLabel = latestWatchTime > 2 ? latestDuration > 0 ? `${formatTimestamp(latestWatchTime)} / ${formatTimestamp(latestDuration)}` : formatTimestamp(latestWatchTime) : "";
   useInput5(
     (input) => {
       if (!isFocused) return;
@@ -4154,7 +4538,7 @@ function HomeHubScreen({
       marginBottom: 0
     },
     /* @__PURE__ */ React10.createElement(Box10, { justifyContent: "space-between" }, /* @__PURE__ */ React10.createElement(Text10, null, /* @__PURE__ */ React10.createElement(Text10, { color: theme.mint, bold: true }, GLYPHS.play, " CONTINUE  "), /* @__PURE__ */ React10.createElement(Text10, { color: theme.ink, bold: true }, truncate(latest.title, Math.max(16, layout.contentWidth - 46))), /* @__PURE__ */ React10.createElement(Text10, { color: theme.cyan }, " \xB7 Ep ", latest.episode, " (", latest.category.toUpperCase(), ")")), /* @__PURE__ */ React10.createElement(Text10, { color: theme.amber, bold: true }, "[\u25B6 Resume]")),
-    latestPct > 0 ? /* @__PURE__ */ React10.createElement(Text10, null, /* @__PURE__ */ React10.createElement(Text10, { color: theme.sakura }, "\u2588".repeat(Math.round(latestPct / 5)) + "\u2591".repeat(20 - Math.round(latestPct / 5))), /* @__PURE__ */ React10.createElement(Text10, { color: theme.silver }, " ", latestPct, "%")) : null
+    latestPct > 0 ? /* @__PURE__ */ React10.createElement(Text10, null, /* @__PURE__ */ React10.createElement(Text10, { color: theme.sakura }, "\u2588".repeat(Math.round(latestPct / 5)) + "\u2591".repeat(20 - Math.round(latestPct / 5))), /* @__PURE__ */ React10.createElement(Text10, { color: theme.silver }, " ", latestPct, "%", latestTimeLabel ? ` \xB7 ${latestTimeLabel}` : "", latestPct >= 90 ? " \xB7 Ready for next" : "")) : latestTimeLabel ? /* @__PURE__ */ React10.createElement(Text10, { color: theme.silver }, "Saved at ", latestTimeLabel) : null
   )) : null, /* @__PURE__ */ React10.createElement(Box10, { width: layout.contentWidth, flexDirection: "row", alignItems: "flex-start" }, /* @__PURE__ */ React10.createElement(Box10, { width: leftWidth, marginRight: layout.showInspector ? 2 : 0, flexDirection: "column" }, /* @__PURE__ */ React10.createElement(
     SelectableList,
     {
@@ -4465,7 +4849,8 @@ function AnimeWorkspaceScreen({
     const tags = [];
     if (local) tags.push("LOCAL");
     if (pct >= 95) tags.push(`${GLYPHS.check} Watched`);
-    else if (pct > 0) tags.push(`${GLYPHS.play} ${pct}%`);
+    else if (pct > 0) tags.push(`${GLYPHS.play} ${prog && prog.watchTime > 2 ? `${formatTimestamp(prog.watchTime)} \xB7 ` : ""}${pct}%`);
+    else if (prog && prog.watchTime > 2) tags.push(`${GLYPHS.play} ${formatTimestamp(prog.watchTime)}`);
     else if (isLast) tags.push("Last");
     return {
       id: e.id || `ep-${e.number}`,
@@ -4680,8 +5065,8 @@ function PlayingScreen({
 }
 
 // src/tui/screens/SettingsScreen.tsx
-import fs9 from "node:fs";
-import path6 from "node:path";
+import fs10 from "node:fs";
+import path7 from "node:path";
 import { execSync } from "node:child_process";
 import React15, { useRef as useRef4, useState as useState11 } from "react";
 import { Box as Box15, Text as Text14, useInput as useInput8 } from "ink";
@@ -4722,10 +5107,10 @@ function SettingsScreen({ layout, settings, isFocused, onUpdate, onBack }) {
     setDownloadStatus("Downloading Anime4K v4.0.1 shaders\u2026");
     try {
       const url = "https://github.com/bloc97/Anime4K/releases/download/v4.0.1/Anime4K_v4.0.zip";
-      const zipPath = path6.join(anime4kDir, "Anime4K.zip");
+      const zipPath = path7.join(anime4kDir, "Anime4K.zip");
       execSync(`curl -sL "${url}" -o "${zipPath}"`, { stdio: "pipe" });
       execSync(`cd "${anime4kDir}" && unzip -o Anime4K.zip && mv Anime4K_v4.0/* . 2>/dev/null || true`, { stdio: "pipe" });
-      if (fs9.existsSync(zipPath)) fs9.unlinkSync(zipPath);
+      if (fs10.existsSync(zipPath)) fs10.unlinkSync(zipPath);
       setDownloadStatus("\u2713 Anime4K shaders installed!");
       setTimeout(() => setDownloadStatus(""), 3e3);
     } catch (err) {
@@ -5123,6 +5508,8 @@ function App({ version, initialQuery = "" }) {
   const [playingProviderIndex, setPlayingProviderIndex] = useState13(0);
   const [playingAttempts, setPlayingAttempts] = useState13([]);
   const playerProcRef = useRef5(null);
+  const playerTrackerRef = useRef5(null);
+  const playingMetaRef = useRef5(null);
   const [loggedIn, setLoggedIn] = useState13(() => isLoggedIn());
   const [username, setUsername] = useState13(() => getUsername());
   const [userPhotoUrl, setUserPhotoUrl] = useState13(null);
@@ -5134,10 +5521,51 @@ function App({ version, initialQuery = "" }) {
   const [showInspectorDrawer, setShowInspectorDrawer] = useState13(false);
   const [isTyping, setIsTyping] = useState13(false);
   const [isExiting, setIsExiting] = useState13(false);
+  const persistPlaybackProgress = useCallback(
+    (entryMeta, state, shouldCloudSync) => {
+      const dur = Math.max(0, Math.floor(Number(state.duration) || 0));
+      const rawPos = Math.max(0, Math.floor(Number(state.watchTime) || 0));
+      const pos = dur > 0 ? Math.min(dur, rawPos) : rawPos;
+      if (pos <= 0 && dur <= 0) return;
+      saveWatchProgress(entryMeta.id, entryMeta.episode, pos, dur);
+      const updatedEntry = {
+        ...entryMeta,
+        watchTime: pos,
+        duration: dur,
+        timestamp: Date.now()
+      };
+      saveToHistory(updatedEntry);
+      setHistory(getHistory());
+      if (shouldCloudSync) {
+        const pct = getWatchPercentage(pos, dur);
+        setStatus({
+          message: `Saved ${entryMeta.title} Ep ${entryMeta.episode} at ${formatTimestamp(pos)}${pct > 0 ? ` (${pct}%)` : ""}`,
+          type: "info",
+          loading: false
+        });
+        if (isLoggedIn()) {
+          void syncToCloud2(updatedEntry).then((ok) => {
+            if (ok) setSyncMessage("Synced to cloud");
+          });
+        }
+      }
+    },
+    []
+  );
   const handleCleanExit = useCallback(() => {
     stopLoginServerRef.current?.();
-    stopChildProcess(playerProcRef.current);
-    setIsExiting(true);
+    const tracker = playerTrackerRef.current;
+    const proc = playerProcRef.current;
+    playerTrackerRef.current = null;
+    playerProcRef.current = null;
+    if (tracker) {
+      void stopActivePlayback(tracker, proc).finally(() => {
+        setIsExiting(true);
+      });
+    } else {
+      void stopActivePlayback(null, proc);
+      setIsExiting(true);
+    }
   }, []);
   useEffect9(() => {
     if (process.stdout.isTTY && process.stdin.isTTY) {
@@ -5241,7 +5669,7 @@ function App({ version, initialQuery = "" }) {
     }
   }, [navigate]);
   const playEpisode = useCallback(
-    async (ep, overrideInfo, overrideMode) => {
+    async (ep, overrideInfo, overrideMode, playOpts) => {
       const info = overrideInfo ?? animeInfo;
       const mode = overrideMode ?? audioType;
       const title = getAnimeDisplayTitle(info) || selectedAnime?.label || "Anime";
@@ -5261,7 +5689,30 @@ function App({ version, initialQuery = "" }) {
           setStatus({ message: `No stream found (${summary})`, type: "error", loading: false });
           return;
         }
-        stopChildProcess(playerProcRef.current);
+        const prevTracker = playerTrackerRef.current;
+        const prevProc = playerProcRef.current;
+        playerTrackerRef.current = null;
+        playerProcRef.current = null;
+        await stopActivePlayback(prevTracker, prevProc);
+        const totalEps = info?.episodes?.[mode]?.length || info?.totalEpisodes || 0;
+        const existingProg = info?.id ? getWatchProgress(info.id, ep.number) : null;
+        const existingHist = info?.id ? getHistory().find((h) => h.id === info.id && h.episode === ep.number) : void 0;
+        const baseWatchTime = playOpts?.forceRestart ? 0 : existingProg?.watchTime || existingHist?.watchTime || 0;
+        const baseDuration = playOpts?.forceRestart ? 0 : existingProg?.duration || existingHist?.duration || 0;
+        const startTime = playOpts?.forceRestart ? 0 : playOpts?.startTime !== void 0 ? playOpts.startTime : shouldResumeAt(baseWatchTime, baseDuration);
+        const histEntry = info?.id ? {
+          id: info.id,
+          title,
+          episode: ep.number,
+          timestamp: Date.now(),
+          category: mode,
+          watchTime: startTime > 0 ? startTime : baseWatchTime,
+          duration: baseDuration,
+          totalEpisodes: totalEps,
+          anilistId: info.anilistId ? Number(info.anilistId) || void 0 : void 0,
+          malId: info.malId || malId || void 0
+        } : null;
+        playingMetaRef.current = histEntry;
         setPlayingProviders(providers);
         setPlayingProviderIndex(0);
         setPlayingAttempts(attempts);
@@ -5278,24 +5729,25 @@ function App({ version, initialQuery = "" }) {
           malId,
           animeTitle: title,
           mode,
+          startTime,
+          initialWatchTime: startTime > 0 ? startTime : baseWatchTime,
+          initialDuration: baseDuration,
           onProcess: (p) => {
             playerProcRef.current = p;
+          },
+          onTracker: (t) => {
+            playerTrackerRef.current = t;
+          },
+          onProgress: (st) => {
+            if (histEntry) persistPlaybackProgress(histEntry, st, false);
+          },
+          onPlaybackClose: (st) => {
+            if (histEntry) persistPlaybackProgress(histEntry, st, true);
           },
           onProviderSwitch: (idx) => setPlayingProviderIndex(idx),
           onStatus: (msg, type, loading = false) => setStatus({ message: msg, type, loading })
         });
-        const totalEps = info?.episodes?.[mode]?.length || info?.totalEpisodes || 0;
-        if (info?.id) {
-          const histEntry = {
-            id: info.id,
-            title,
-            episode: ep.number,
-            timestamp: Date.now(),
-            category: mode,
-            totalEpisodes: totalEps,
-            anilistId: info.anilistId ? Number(info.anilistId) || void 0 : void 0,
-            malId: info.malId || malId || void 0
-          };
+        if (histEntry) {
           saveToHistory(histEntry);
           setHistory(getHistory());
           if (isLoggedIn()) {
@@ -5308,30 +5760,53 @@ function App({ version, initialQuery = "" }) {
         setStatus({ message: `Playback error: ${err.message}`, type: "error", loading: false });
       }
     },
-    [animeInfo, audioType, selectedAnime, settings, navigate]
+    [animeInfo, audioType, selectedAnime, settings, navigate, persistPlaybackProgress]
   );
   const handleResumeHistory = useCallback(async (entry) => {
     setStatus({ message: `Loading "${entry.title}"\u2026`, type: "info", loading: true });
     try {
       const info = await fetchAnimeInfo(entry.id);
+      const mode = entry.category === "dub" ? "dub" : "sub";
       setSelectedAnime({ id: entry.id, label: entry.title, imageUrl: info.poster });
       setAnimeInfo(info);
-      setAudioType(entry.category || "sub");
-      const eps = info.episodes?.[entry.category || "sub"] || info.episodes?.sub || [];
-      const prog = getWatchProgress(entry.id, entry.episode);
-      const pct = prog ? getWatchPercentage(prog.watchTime, prog.duration) : 0;
-      if (pct >= 90 && entry.episode < eps.length) {
-        setAutoAdvanceData({ currentEp: entry.episode, nextEp: entry.episode + 1, pct });
+      setAudioType(mode);
+      const eps = info.episodes?.[mode] || info.episodes?.sub || [];
+      const prog = getWatchProgress(entry.id, entry.episode) || (entry.watchTime || entry.duration ? { watchTime: entry.watchTime || 0, duration: entry.duration || 0 } : null);
+      const watchTime = prog?.watchTime || 0;
+      const duration = prog?.duration || 0;
+      const pct = prog ? getWatchPercentage(watchTime, duration) : 0;
+      const totalKnown = Math.max(eps.length, info.totalEpisodes || 0, entry.totalEpisodes || 0);
+      const hasNext = entry.episode < eps.length || totalKnown > 0 && entry.episode < totalKnown;
+      if (pct >= 90) {
+        setAutoAdvanceData({
+          currentEp: entry.episode,
+          nextEp: hasNext ? entry.episode + 1 : null,
+          pct,
+          watchTime,
+          duration,
+          mode
+        });
         navigate("auto-advance");
-        setStatus({ message: `Episode ${entry.episode} is ${pct}% watched`, type: "info", loading: false });
+        setStatus({
+          message: `Episode ${entry.episode} is ${pct}% watched (${formatTimestamp(watchTime)})`,
+          type: "info",
+          loading: false
+        });
       } else {
-        navigate("anime-workspace");
-        setStatus({ message: `Resuming ${entry.title} (Ep ${entry.episode})`, type: "success", loading: false });
+        const resumeAt = shouldResumeAt(watchTime, duration);
+        if (resumeAt > 0) {
+          setStatus({
+            message: `Resuming ${entry.title} Ep ${entry.episode} from ${formatTimestamp(resumeAt)}\u2026`,
+            type: "success",
+            loading: true
+          });
+        }
+        await playEpisode({ number: entry.episode }, info, mode, { startTime: resumeAt });
       }
     } catch (err) {
       setStatus({ message: `Failed to load history item: ${err.message}`, type: "error", loading: false });
     }
-  }, [navigate]);
+  }, [navigate, playEpisode]);
   const handleRandomAnime = useCallback(async () => {
     setStatus({ message: "Rolling random anime\u2026", type: "info", loading: true });
     try {
@@ -5578,12 +6053,15 @@ function App({ version, initialQuery = "" }) {
   }));
   const historyListItems = history.map((h) => {
     const prog = getWatchProgress(h.id, h.episode);
-    const pct = prog ? getWatchPercentage(prog.watchTime, prog.duration) : 0;
+    const watchTime = prog?.watchTime || h.watchTime || 0;
+    const duration = prog?.duration || h.duration || 0;
+    const pct = getWatchPercentage(watchTime, duration);
+    const posLabel = watchTime > 2 ? ` \xB7 ${formatTimestamp(watchTime)}${pct > 0 ? ` (${pct}%)` : ""}` : pct > 0 ? ` \xB7 ${pct}%` : "";
     return {
       id: h.id,
       value: h.id,
       label: h.title,
-      badge: `Ep ${h.episode} \xB7 ${h.category.toUpperCase()}${pct > 0 ? ` \xB7 ${pct}%` : ""}`
+      badge: `Ep ${h.episode} \xB7 ${h.category.toUpperCase()}${posLabel}`
     };
   });
   const myListItems = myList.map((m) => ({
@@ -5803,7 +6281,11 @@ function App({ version, initialQuery = "" }) {
       animations: settings.animations,
       onAction: (act) => {
         if (act === "back") {
-          stopChildProcess(playerProcRef.current);
+          const t = playerTrackerRef.current;
+          const p = playerProcRef.current;
+          playerTrackerRef.current = null;
+          playerProcRef.current = null;
+          void stopActivePlayback(t, p);
           goBack();
         } else if (act === "pause") {
           if (playerProcRef.current?.pid && process.platform !== "win32") {
@@ -5814,34 +6296,52 @@ function App({ version, initialQuery = "" }) {
             }
           }
         } else if (act === "next") {
-          stopChildProcess(playerProcRef.current);
-          playEpisode({ number: playingEp + 1 });
+          void playEpisode({ number: playingEp + 1 });
         } else if (act === "prev") {
           if (playingEp > 1) {
-            stopChildProcess(playerProcRef.current);
-            playEpisode({ number: playingEp - 1 });
+            void playEpisode({ number: playingEp - 1 });
           }
         } else if (act === "download") {
           enqueueDownloads([{ number: playingEp }]);
         } else if (act === "provider" && playingProviders.length > 1) {
-          stopChildProcess(playerProcRef.current);
+          const prevTracker = playerTrackerRef.current;
+          const prevProc = playerProcRef.current;
+          const prevState = prevTracker?.getState();
+          playerTrackerRef.current = null;
+          playerProcRef.current = null;
           const nextIdx = (playingProviderIndex + 1) % playingProviders.length;
           setPlayingProviderIndex(nextIdx);
-          launchProviderPlayback({
-            provider: playingProviders[nextIdx],
-            providerIndex: nextIdx,
-            providerList: playingProviders,
-            attempts: playingAttempts,
-            settings,
-            epNo: playingEp,
-            malId: animeInfo?.malId,
-            animeTitle: getAnimeDisplayTitle(animeInfo) || "Anime",
-            mode: audioType,
-            onProcess: (p) => {
-              playerProcRef.current = p;
-            },
-            onProviderSwitch: setPlayingProviderIndex,
-            onStatus: (msg, type, loading = false) => setStatus({ message: msg, type, loading })
+          const meta = playingMetaRef.current;
+          void stopActivePlayback(prevTracker, prevProc).then((stoppedState) => {
+            const resumeState = stoppedState || prevState;
+            void launchProviderPlayback({
+              provider: playingProviders[nextIdx],
+              providerIndex: nextIdx,
+              providerList: playingProviders,
+              attempts: playingAttempts,
+              settings,
+              epNo: playingEp,
+              malId: animeInfo?.malId,
+              animeTitle: getAnimeDisplayTitle(animeInfo) || "Anime",
+              mode: audioType,
+              startTime: resumeState?.watchTime ? shouldResumeAt(resumeState.watchTime, resumeState.duration) : 0,
+              initialWatchTime: resumeState?.watchTime || 0,
+              initialDuration: resumeState?.duration || 0,
+              onProcess: (p) => {
+                playerProcRef.current = p;
+              },
+              onTracker: (t) => {
+                playerTrackerRef.current = t;
+              },
+              onProgress: (st) => {
+                if (meta) persistPlaybackProgress(meta, st, false);
+              },
+              onPlaybackClose: (st) => {
+                if (meta) persistPlaybackProgress(meta, st, true);
+              },
+              onProviderSwitch: setPlayingProviderIndex,
+              onStatus: (msg, type, loading = false) => setStatus({ message: msg, type, loading })
+            });
           });
         }
       }
@@ -5955,17 +6455,42 @@ function App({ version, initialQuery = "" }) {
     SelectableList,
     {
       items: [
-        { value: "resume", label: `Resume Episode ${autoAdvanceData.currentEp} (${autoAdvanceData.pct}%)`, icon: GLYPHS.play },
-        { value: "next", label: `Start Next Episode ${autoAdvanceData.nextEp}`, icon: GLYPHS.bolt },
+        {
+          value: "resume",
+          label: `Resume Episode ${autoAdvanceData.currentEp} at ${formatTimestamp(autoAdvanceData.watchTime)} (${autoAdvanceData.pct}%)`,
+          icon: GLYPHS.play
+        },
+        autoAdvanceData.nextEp !== null ? { value: "next", label: `Start Next Episode ${autoAdvanceData.nextEp}`, icon: GLYPHS.bolt } : { value: "restart", label: `Restart Episode ${autoAdvanceData.currentEp} from 0:00`, icon: GLYPHS.bolt },
         { value: "workspace", label: "Open Anime Workspace", icon: GLYPHS.bullet }
       ],
       onSelect: (item) => {
-        if (item.value === "resume") playEpisode({ number: autoAdvanceData.currentEp });
-        else if (item.value === "next") playEpisode({ number: autoAdvanceData.nextEp });
-        else replaceTop("anime-workspace");
+        if (item.value === "resume") {
+          void playEpisode(
+            { number: autoAdvanceData.currentEp },
+            animeInfo,
+            autoAdvanceData.mode,
+            { startTime: shouldResumeAt(autoAdvanceData.watchTime, autoAdvanceData.duration) }
+          );
+        } else if (item.value === "next" && autoAdvanceData.nextEp !== null) {
+          void playEpisode(
+            { number: autoAdvanceData.nextEp },
+            animeInfo,
+            autoAdvanceData.mode,
+            { forceRestart: true }
+          );
+        } else if (item.value === "restart") {
+          void playEpisode(
+            { number: autoAdvanceData.currentEp },
+            animeInfo,
+            autoAdvanceData.mode,
+            { forceRestart: true }
+          );
+        } else {
+          replaceTop("anime-workspace");
+        }
       },
       onBack: goBack,
-      title: `Continue ${getAnimeDisplayTitle(animeInfo)}?`,
+      title: `Episode ${autoAdvanceData.currentEp} is ${autoAdvanceData.pct}% watched \u2014 ${getAnimeDisplayTitle(animeInfo)}`,
       accentColor: theme.cyan,
       width: layout.contentWidth,
       maxRows: 6,
@@ -5989,9 +6514,9 @@ function App({ version, initialQuery = "" }) {
 var VERSION = "unknown";
 try {
   if (true) {
-    VERSION = "8.0.2";
+    VERSION = "8.1.0";
   } else {
-    const pkgPath = path7.join(path7.dirname(fileURLToPath(import.meta.url)), "package.json");
+    const pkgPath = path8.join(path8.dirname(fileURLToPath(import.meta.url)), "package.json");
     if (fs.existsSync(pkgPath)) {
       VERSION = JSON.parse(fs.readFileSync(pkgPath, "utf8")).version;
     }
@@ -6006,7 +6531,7 @@ function parseInitialQuery(argv) {
   const filtered = argv.filter((a) => !a.startsWith("-"));
   return filtered.join(" ").trim();
 }
-var isMain = Boolean(process.argv[1]) && (path7.resolve(process.argv[1]) === fileURLToPath(import.meta.url) || process.argv[1].endsWith("cli-terminal-fallback.mjs") || process.argv[1].endsWith("cli-terminal.tsx"));
+var isMain = Boolean(process.argv[1]) && (path8.resolve(process.argv[1]) === fileURLToPath(import.meta.url) || process.argv[1].endsWith("cli-terminal-fallback.mjs") || process.argv[1].endsWith("cli-terminal.tsx"));
 if (isMain) {
   const initialQuery = parseInitialQuery(process.argv.slice(2));
   const useAltScreen = Boolean(process.stdout.isTTY);

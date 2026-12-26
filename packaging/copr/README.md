@@ -24,13 +24,13 @@ sudo usermod -aG mock $USER
 # (Log out and log back in to apply group membership)
 
 # 3. Create a source tarball
-git archive --format=tar.gz --prefix=ny-cli-8.0.2/ -o ny-cli-8.0.2.tar.gz HEAD
+git archive --format=tar.gz --prefix=ny-cli-8.1.0/ -o ny-cli-8.1.0.tar.gz HEAD
 
 # 4. Build SRPM
 rpmbuild -bs --define "_sourcedir $(pwd)" --define "_srcrpmdir $(pwd)" packaging/copr/ny-cli.spec
 
 # 5. Build in mock for Fedora 41 x86_64
-mock -r fedora-41-x86_64 ny-cli-8.0.2-1.fc41.src.rpm
+mock -r fedora-41-x86_64 ny-cli-8.1.0-1.fc41.src.rpm
 ```
 
 ## Submitting to Fedora COPR
@@ -47,7 +47,7 @@ mock -r fedora-41-x86_64 ny-cli-8.0.2-1.fc41.src.rpm
 
 2. Submit the SRPM build:
    ```bash
-   copr-cli build ny-cli ny-cli-8.0.2-1.fc41.src.rpm
+   copr-cli build ny-cli ny-cli-8.1.0-1.fc41.src.rpm
    ```
 
 3. User installation:

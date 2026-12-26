@@ -4,6 +4,7 @@ import type { AnimeSummary, HistoryEntry, ListItem, Settings } from '../../types
 import type { TerminalLayout } from '../hooks/useTerminalSize.js';
 import { getAnimeDisplayTitle, GLYPHS, theme, truncate } from '../theme.js';
 import { getWatchPercentage, getWatchProgress } from '../../services/storage.js';
+import { formatTimestamp } from '../../../bin/lib/mpv-tracker.mjs';
 import { InspectorPane } from '../components/InspectorPane.js';
 import { SelectableList } from '../components/SelectableList.js';
 import { GlowBox } from '../components/AnimeEffects.js';
@@ -84,7 +85,14 @@ export function HomeHubScreen({
 
   const latest = history[0];
   const latestProg = latest ? getWatchProgress(latest.id, latest.episode) : null;
-  const latestPct = latestProg ? getWatchPercentage(latestProg.watchTime, latestProg.duration) : 0;
+  const latestWatchTime = latestProg?.watchTime || latest?.watchTime || 0;
+  const latestDuration = latestProg?.duration || latest?.duration || 0;
+  const latestPct = getWatchPercentage(latestWatchTime, latestDuration);
+  const latestTimeLabel = latestWatchTime > 2
+    ? latestDuration > 0
+      ? `${formatTimestamp(latestWatchTime)} / ${formatTimestamp(latestDuration)}`
+      : formatTimestamp(latestWatchTime)
+    : '';
 
   useInput(
     (input) => {
@@ -169,8 +177,10 @@ export function HomeHubScreen({
                   <Text color={theme.sakura}>
                     {'█'.repeat(Math.round(latestPct / 5)) + '░'.repeat(20 - Math.round(latestPct / 5))}
                   </Text>
-                  <Text color={theme.silver}> {latestPct}%</Text>
+                  <Text color={theme.silver}> {latestPct}%{latestTimeLabel ? ` · ${latestTimeLabel}` : ''}{latestPct >= 90 ? ' · Ready for next' : ''}</Text>
                 </Text>
+              ) : latestTimeLabel ? (
+                <Text color={theme.silver}>Saved at {latestTimeLabel}</Text>
               ) : null}
             </GlowBox>
           </ClickBox>

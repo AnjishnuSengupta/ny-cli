@@ -31,6 +31,14 @@ export async function decryptMegaplayEnc(enc) {
   }
 }
 
+function toSkipTuple(raw) {
+  if (Array.isArray(raw) && raw.length >= 2) {
+    return parseSkipRange({ start: Number(raw[0]), end: Number(raw[1]) });
+  }
+  if (raw && !Array.isArray(raw)) return parseSkipRange(raw);
+  return null;
+}
+
 export async function extractMegaPlayFromEmbedUrl({
   embedUrl,
   referer,
@@ -38,6 +46,8 @@ export async function extractMegaPlayFromEmbedUrl({
   providerName,
   providerTier,
   signal,
+  timeoutMs = 5000,
+  skipData = null,
 }) {
   const parsedUrl = new URL(embedUrl);
   const host = parsedUrl.host;
@@ -47,7 +57,7 @@ export async function extractMegaPlayFromEmbedUrl({
       'User-Agent': DEFAULT_UA,
       Referer: referer,
     },
-    timeoutMs: 6000,
+    timeoutMs,
     signal,
   });
   if (!htmlRes.ok) return null;
@@ -72,7 +82,7 @@ export async function extractMegaPlayFromEmbedUrl({
       Referer: embedUrl,
       'X-Requested-With': 'XMLHttpRequest',
     },
-    timeoutMs: 6000,
+    timeoutMs,
     signal,
   });
   if (!sourcesRes.ok) return null;
@@ -82,7 +92,7 @@ export async function extractMegaPlayFromEmbedUrl({
   if (!m3u8Url && data.enc) {
     m3u8Url = await decryptMegaplayEnc(data.enc);
   }
-  if (!m3u8Url) return null;
+  if (!m3u8Url || !/^https?:\/\//i.test(m3u8Url)) return null;
 
   const subtitleTracks = normalizeSubtitleTracksList(data.tracks);
 
@@ -95,8 +105,8 @@ export async function extractMegaPlayFromEmbedUrl({
       Referer: `https://${host}/`,
     },
     subtitleTracks,
-    intro: parseSkipRange(data.intro),
-    outro: parseSkipRange(data.outro),
+    intro: toSkipTuple(data.intro) ?? toSkipTuple(skipData?.intro),
+    outro: toSkipTuple(data.outro) ?? toSkipTuple(skipData?.outro),
     audioKind,
     provider: providerName,
     tier: providerTier,

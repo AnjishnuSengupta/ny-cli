@@ -11,18 +11,27 @@ import * as animeheaven from './animeheaven.mjs';
 import * as vidsrc from './vidsrc.mjs';
 import { loadConfig } from '../config.mjs';
 
-const FAST_TIER1_NAMES = new Set(['zokoanime', 'justanime', 'megaplay', 'anikoto', 'shiro', 'shonen', 'allanime']);
+const FAST_TIER1_NAMES = new Set([
+  'zokoanime',
+  'anikoto',
+  'kickassanime',
+  'shiro',
+  'megaplay',
+  'justanime',
+  'shonen',
+  'allanime',
+]);
 
 export const providers = [
   zokoanime,
-  justanime,
-  megaplay,
   anikoto,
+  kickassanime,
   shiro,
+  megaplay,
+  justanime,
   shonen,
   allanime,
   hianime,
-  kickassanime,
   animeheaven,
   vidsrc,
 ];
@@ -30,11 +39,13 @@ export const providers = [
 const PROVIDER_BONUSES = {
   zokoanime: 20,
   anikoto: 19,
+  'anikoto-bcdn': 19,
+  vidtube: 19,
   megaplay: 18,
   shiro: 18,
+  kickassanime: 18,
   justanime: 17,
   hianime: 16,
-  kickassanime: 15,
   shonen: 14,
   allanime: 13,
   animeheaven: 10,
@@ -58,8 +69,16 @@ function dedupeAndSortCandidates(list) {
   const seenUrls = new Set();
   const deduped = [];
   for (const item of scored) {
-    if (!item?.url || seenUrls.has(item.url)) continue;
-    seenUrls.add(item.url);
+    if (!item?.url) continue;
+    let key = item.url;
+    try {
+      const parsed = new URL(item.url);
+      key = `${parsed.origin}${parsed.pathname}`;
+    } catch {
+      // Keep raw url
+    }
+    if (seenUrls.has(key)) continue;
+    seenUrls.add(key);
     deduped.push(item);
   }
   return deduped;

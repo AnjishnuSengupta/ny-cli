@@ -25,6 +25,12 @@ import {
 } from '../../config.mjs';
 import { getMpvSkipArgs } from '../../skip.mjs';
 import {
+  attachMpvProgressTracker,
+  formatTimestamp,
+  getMpvIpcSocketPath,
+  shouldResumeAt,
+} from './mpv-tracker.mjs';
+import {
   createStyler,
   emitCliError,
   EXIT_CODES,
@@ -374,6 +380,20 @@ function readProgressMap() {
   }
 }
 
+function saveProgressEntry(animeId, episode, watchTime, duration) {
+  try {
+    ensureDirs();
+    const progress = readProgressMap();
+    progress[`${animeId}:${episode}`] = {
+      watchTime: Math.max(0, Math.floor(Number(watchTime) || 0)),
+      duration: Math.max(0, Math.floor(Number(duration) || 0)),
+      updated: Date.now(),
+    };
+    fs.writeFileSync(progressFile, JSON.stringify(progress, null, 2), { mode: 0o600 });
+    try { fs.chmodSync(progressFile, 0o600); } catch {}
+  } catch {}
+}
+
 function readMyListEntries() {
   try {
     if (!fs.existsSync(myListFile)) return [];
@@ -590,12 +610,20 @@ export function sortSubtitleTracks(rawTracks, fallbackSub) {
   return list;
 }
 
-export function buildPlayerCommandArgs(player, url, headers, title, subtitlesInput, { audioType = 'sub', skipArgs = [] } = {}) {
+export function buildPlayerCommandArgs(
+  player,
+  url,
+  headers,
+  title,
+  subtitlesInput,
+  { audioType = 'sub', skipArgs = [], startTime = 0, ipcSocketPath = '' } = {}
+) {
   const tracks = Array.isArray(subtitlesInput)
     ? sortSubtitleTracks(subtitlesInput)
     : subtitlesInput
       ? [{ src: subtitlesInput, label: 'English', lang: 'en', default: true }]
       : [];
+  const startSec = startTime && startTime > 2 ? Math.floor(startTime) : 0;
 
   if (player === 'vlc') {
     const args = [url];
@@ -605,6 +633,7 @@ export function buildPlayerCommandArgs(player, url, headers, title, subtitlesInp
     if (tracks[0]?.src) args.push(`--sub-file=${tracks[0].src}`);
     if (audioType === 'sub') args.push('--sub-language=en,eng', '--audio-language=ja,jpn');
     else args.push('--audio-language=en,eng');
+    if (startSec > 0) args.push(`--start-time=${startSec}`);
     args.push('--play-and-exit');
     return args;
   }
@@ -626,6 +655,8 @@ export function buildPlayerCommandArgs(player, url, headers, title, subtitlesInp
   } else {
     args.push('--alang=eng,en,English', '--slang=eng,en,English');
   }
+  if (startSec > 0) args.push(`--start=${startSec}`);
+  if (ipcSocketPath) args.push(`--input-ipc-server=${ipcSocketPath}`);
   if (skipArgs.length) args.push(...skipArgs);
   return args;
 }
@@ -948,7 +979,12 @@ export async function dispatchSubcommand({ cmd, rest, flags, pkgVersion, package
     } else {
       for (const h of limited) {
         const title = sanitizeTerminalText(h.title);
-        const prog = h.percent > 0 ? ` (${h.percent}%)` : '';
+        const posText = h.watchTime > 2 ? formatTimestamp(h.watchTime) : '';
+        const prog = posText
+          ? ` (${posText}${h.percent > 0 ? ` · ${h.percent}%` : ''})`
+          : h.percent > 0
+            ? ` (${h.percent}%)`
+            : '';
         process.stdout.write(`${title}  Ep ${h.episode} [${h.category.toUpperCase()}]${prog}  ${s.dim(h.id)}\n`);
       }
     }
@@ -1287,6 +1323,14 @@ export async function dispatchSubcommand({ cmd, rest, flags, pkgVersion, package
       const player = resolvePlayerBin(config.player);
       const headers = best.referer ? { Referer: best.referer, Origin: new URL(best.referer).origin } : best.headers;
       const subtitles = sortSubtitleTracks(best.subtitleTracks || streamRes?.subtitleTracks, best.subtitle || streamRes?.subtitle);
+      const existingProg = readProgressMap()[`${info.id}:${epNo}`];
+      const existingHist = readHistoryEntries().find((h) => h.id === info.id && h.episode === epNo);
+      const baseWatchTime = existingProg?.watchTime || existingHist?.watchTime || 0;
+      const baseDuration = existingProg?.duration || existingHist?.duration || 0;
+      const startTime = shouldResumeAt(baseWatchTime, baseDuration);
+      const trackMpv = player === 'mpv' && !flags.json && !flags.dryRun;
+      const ipcSocketPath = trackMpv ? getMpvIpcSocketPath() : '';
+
       let skipArgs = [];
       if (player === 'mpv' && config.skipMode && config.skipMode !== 'off' && info.malId) {
         try { skipArgs = await getMpvSkipArgs(info.malId, epNo, config.skipMode); } catch {}
@@ -1294,23 +1338,16 @@ export async function dispatchSubcommand({ cmd, rest, flags, pkgVersion, package
       const playerArgs = buildPlayerCommandArgs(player, best.url, headers, `${title}, Episode ${epNo}`, subtitles, {
         audioType: mode,
         skipArgs,
+        startTime,
+        ipcSocketPath,
       });
 
       if (flags.dryRun) {
-        const plan = { dryRun: true, anime: title, id: info.id, episode: epNo, mode, player, provider: best.provider, url: best.url, args: playerArgs };
+        const plan = { dryRun: true, anime: title, id: info.id, episode: epNo, mode, player, provider: best.provider, startTime, url: best.url, args: playerArgs };
         if (flags.json) writeJsonStdout(plan, flags.fields);
-        else process.stdout.write(`[dry-run] Would launch ${player} for ${sanitizeTerminalText(title)} Ep ${epNo} (${best.provider})\n  ${best.url}\n`);
+        else process.stdout.write(`[dry-run] Would launch ${player} for ${sanitizeTerminalText(title)} Ep ${epNo} (${best.provider})${startTime > 0 ? ` at ${formatTimestamp(startTime)}` : ''}\n  ${best.url}\n`);
         return EXIT_CODES.OK;
       }
-
-      if (flags.json) {
-        writeJsonStdout({ ok: true, anime: title, id: info.id, episode: epNo, mode, player, provider: best.provider, url: best.url }, flags.fields);
-      } else {
-        process.stderr.write(`Playing ${sanitizeTerminalText(title)} Episode ${epNo} via ${best.provider || 'stream'} in ${player}...\n`);
-      }
-
-      const child = spawn(player, playerArgs, { stdio: 'ignore', detached: true });
-      child.unref();
 
       const totalEpisodes = info.episodes?.[mode]?.length || info.totalEpisodes || 0;
       const histEntry = {
@@ -1319,15 +1356,96 @@ export async function dispatchSubcommand({ cmd, rest, flags, pkgVersion, package
         episode: epNo,
         timestamp: Date.now(),
         category: mode,
-        watchTime: 0,
-        duration: 0,
+        watchTime: baseWatchTime,
+        duration: baseDuration,
         totalEpisodes,
         anilistId: info.anilistId ? Number(info.anilistId) || undefined : undefined,
         malId: info.malId || undefined,
       };
       upsertLocalHistoryFile(histEntry);
+
+      if (flags.json) {
+        writeJsonStdout({ ok: true, anime: title, id: info.id, episode: epNo, mode, player, provider: best.provider, startTime, url: best.url }, flags.fields);
+        const child = spawn(player, playerArgs, { stdio: 'ignore', detached: true });
+        child.unref();
+        if (readAuthState().uid) {
+          await syncToCloud(histEntry).catch(() => false);
+        }
+        return EXIT_CODES.OK;
+      }
+
+      process.stderr.write(
+        `Playing ${sanitizeTerminalText(title)} Episode ${epNo} via ${best.provider || 'stream'} in ${player}` +
+        `${startTime > 0 ? ` (resuming at ${formatTimestamp(startTime)})` : ''}...\n`
+      );
+
+      if (!trackMpv) {
+        const child = spawn(player, playerArgs, { stdio: 'ignore', detached: true });
+        child.unref();
+        if (readAuthState().uid) {
+          await syncToCloud(histEntry).catch(() => false);
+        }
+        return EXIT_CODES.OK;
+      }
+
       if (readAuthState().uid) {
-        await syncToCloud(histEntry).catch(() => false);
+        void syncToCloud(histEntry).catch(() => false);
+      }
+
+      const child = spawn(player, playerArgs, { stdio: 'ignore' });
+      const finalState = await new Promise((resolve) => {
+        let tracker = null;
+        let resolved = false;
+        const finish = (st) => {
+          if (resolved) return;
+          resolved = true;
+          process.removeListener('SIGINT', onSignal);
+          process.removeListener('SIGTERM', onSignal);
+          resolve(st);
+        };
+        const onSignal = () => {
+          if (tracker) {
+            void tracker.stopPlayerGracefully().then(finish);
+          } else {
+            finish({ watchTime: baseWatchTime, duration: baseDuration, eof: false });
+          }
+        };
+        process.once('SIGINT', onSignal);
+        process.once('SIGTERM', onSignal);
+
+        tracker = attachMpvProgressTracker({
+          proc: child,
+          socketPath: ipcSocketPath,
+          initialWatchTime: startTime > 0 ? startTime : baseWatchTime,
+          initialDuration: baseDuration,
+          onProgress: (st) => {
+            if (st.watchTime > 0 || st.duration > 0) {
+              saveProgressEntry(info.id, epNo, st.watchTime, st.duration);
+              upsertLocalHistoryFile({ ...histEntry, watchTime: st.watchTime, duration: st.duration, timestamp: Date.now() });
+            }
+          },
+          onClose: finish,
+        });
+        child.once('error', () => {
+          tracker?.cleanup();
+          finish({ watchTime: baseWatchTime, duration: baseDuration, eof: false });
+        });
+      });
+
+      if (finalState && (finalState.watchTime > 0 || finalState.duration > 0)) {
+        const finalEntry = {
+          ...histEntry,
+          watchTime: finalState.watchTime,
+          duration: finalState.duration,
+          timestamp: Date.now(),
+        };
+        saveProgressEntry(info.id, epNo, finalEntry.watchTime, finalEntry.duration);
+        upsertLocalHistoryFile(finalEntry);
+        const pct = finalEntry.duration > 0 ? Math.min(100, Math.round((finalEntry.watchTime / finalEntry.duration) * 100)) : 0;
+        process.stderr.write(`Saved progress: ${formatTimestamp(finalEntry.watchTime)}${pct > 0 ? ` (${pct}%)` : ''}\n`);
+        if (readAuthState().uid) {
+          await syncToCloud(finalEntry).catch(() => false);
+        }
       }
       return EXIT_CODES.OK;
     }

@@ -346,14 +346,20 @@ function isNewerOrFurther(candidate, current) {
 }
 
 function mergeTwoEntries(base, winner, fallback) {
+  const sameEp = (Number(winner.episode) || 1) === (Number(fallback.episode) || 1);
+  const winnerWt = Number(winner.watchTime) || 0;
+  const fallbackWt = Number(fallback.watchTime) || 0;
+  const preserveFallbackProgress = sameEp && winnerWt === 0 && fallbackWt > 0;
   return {
     id: preferCanonicalId(winner.id, fallback.id),
     title: winner.title && !/^Anime #\d+$/.test(winner.title) ? winner.title : (fallback.title || winner.title),
     episode: winner.episode || fallback.episode || 1,
     timestamp: Math.max(Number(winner.timestamp) || 0, Number(fallback.timestamp) || 0) || Date.now(),
     category: winner.category || fallback.category || 'sub',
-    watchTime: winner.watchTime ?? fallback.watchTime ?? 0,
-    duration: winner.duration || fallback.duration || 0,
+    watchTime: preserveFallbackProgress ? fallbackWt : (winner.watchTime ?? fallback.watchTime ?? 0),
+    duration: preserveFallbackProgress
+      ? (Number(fallback.duration) || Number(winner.duration) || 0)
+      : (winner.duration || fallback.duration || 0),
     totalEpisodes: Math.max(Number(winner.totalEpisodes) || 0, Number(fallback.totalEpisodes) || 0),
     ...(winner.anilistId || fallback.anilistId ? { anilistId: winner.anilistId || fallback.anilistId } : {}),
     ...(winner.malId || fallback.malId ? { malId: winner.malId || fallback.malId } : {}),

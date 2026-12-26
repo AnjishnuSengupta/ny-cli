@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           ny-cli
-Version:        8.0.2
+Version:        8.1.0
 Release:        1%{?dist}
 Summary:        Beautiful terminal anime streaming client with artwork display and cloud sync
 
@@ -47,6 +47,11 @@ install -Dm644 README.md %{buildroot}%{_docdir}/%{name}/README.md
 %{_prefix}/lib/node_modules/@anjishnusengupta/ny-cli
 
 %changelog
+* Sat Dec 26 2026 Anjishnu Sengupta <itsaemail@duck.com> - 8.1.0-1
+- Release v8.1.0
+- Add mpv JSON IPC timestamp tracking, Continue Watching auto-resume, and >= 90%% next-episode prompt
+- Upgrade direct/HLS providers: multi-slot anikoto.tv extraction, kaa.al and hianime.fm domains, origin+pathname deduplication
+
 * Tue Dec 22 2026 Anjishnu Sengupta <itsaemail@duck.com> - 8.0.2-1
 - Release v8.0.2
 - Backfill missing or placeholder Anime #<id> titles from AniList on Firestore fallback sync
