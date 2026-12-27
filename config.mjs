@@ -21,12 +21,12 @@ export const DEFAULT_CONFIG = {
   downloadDir: '',
   providers: {
     zokoanime: true,
+    miruro: true,
     justanime: true,
     megaplay: true,
     anikoto: true,
     shiro: true,
     shonen: true,
-    allanime: true,
     hianime: true,
     kickassanime: true,
     animeheaven: true,
@@ -130,11 +130,7 @@ export function loadConfigWithSources(options = {}) {
     animations: 'default',
     adultFilter: 'default',
     downloadDir: 'default',
-    providers: {
-      hianime: 'default',
-      allanime: 'default',
-      vidsrc: 'default',
-    },
+    providers: Object.fromEntries(Object.keys(DEFAULT_CONFIG.providers).map((k) => [k, 'default'])),
   };
 
   const pickFileVal = (key) => {
@@ -417,8 +413,9 @@ export function setConfigKey(key, rawValue) {
     default: {
       if (key.startsWith('providers.')) {
         const prov = key.slice('providers.'.length);
-        if (!['hianime', 'allanime', 'vidsrc'].includes(prov)) {
-          throw new Error(`Unknown provider '${prov}'. Valid providers: hianime, allanime, vidsrc`);
+        const validProviders = Object.keys(DEFAULT_CONFIG.providers);
+        if (!validProviders.includes(prov)) {
+          throw new Error(`Unknown provider '${prov}'. Valid providers: ${validProviders.join(', ')}`);
         }
         if (!['true', 'false', '1', '0', 'yes', 'no', 'on', 'off'].includes(lower)) {
           throw new Error(`Invalid boolean for '${key}': '${rawValue}' (use true or false)`);

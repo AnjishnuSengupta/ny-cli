@@ -11,7 +11,7 @@ Rules-Requires-Root: no
 
 Package: ny-cli
 Architecture: all
-Depends: ${misc:Depends}, nodejs (>= 20.18.0)
+Depends: ${misc:Depends}, nodejs (>= 22.0.0)
 Recommends: mpv, chafa
 Suggests: vlc
 Description: Beautiful terminal anime streaming client with artwork and cloud sync

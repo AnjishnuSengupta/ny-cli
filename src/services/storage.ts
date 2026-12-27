@@ -25,12 +25,12 @@ export const DEFAULT_SETTINGS: Settings = {
   downloadDir: '',
   providers: {
     zokoanime: true,
+    miruro: true,
     justanime: true,
     megaplay: true,
     anikoto: true,
     shiro: true,
     shonen: true,
-    allanime: true,
     hianime: true,
     kickassanime: true,
     animeheaven: true,

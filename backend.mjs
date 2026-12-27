@@ -2,7 +2,7 @@
 /**
  * ny-cli backend
  * Search & Metadata: AniList GraphQL (primary) with Jikan API v4 fallback (and optional CF relay).
- * Streaming Providers: Senshi, HiAnime, AniPub, Owais, Allanime.
+ * Streaming Providers: ZokoAnime, Miruro, AniKoto, KickAssAnime, Shiro, MegaPlay, JustAnime, Shonen, HiAnime, AnimeHeaven, VidSrc.
  * Network & DNS: Undici HTTP client with DoH (Cloudflare/Google) and proxy support.
  */
 import { httpFetch, safeHttpFetch, isPrivateOrLoopback } from './net.mjs';
@@ -1453,12 +1453,12 @@ app.get('/', (req, res) => res.json({
     'jikan',
     'kitsu',
     'zokoanime',
+    'miruro',
     'justanime',
     'megaplay',
     'anikoto',
     'shiro',
     'shonen',
-    'allanime',
     'hianime',
     'kickassanime',
     'animeheaven',
@@ -2701,7 +2701,7 @@ function isMain() {
 if (isMain()) {
   app.listen(PORT, HOST, () => {
     console.log(`\x1b[36m[ny-cli] backend v${pkgVersion} on http://${HOST}:${PORT}\x1b[0m`);
-    console.log(`[ny-cli] providers: AniList (search/info, primary) + Jikan (fallback search/info + episodes) + HiAnime/AllAnime/VidSrc (streaming)`);
+    console.log(`[ny-cli] providers: AniList (search/info, primary) + Jikan (fallback search/info + episodes) + Miruro/ZokoAnime/AniKoto/HiAnime/VidSrc (streaming)`);
     const rUrl = getRelayUrl();
     if (rUrl) console.log(`[ny-cli] relay fallback: ${rUrl}`);
   });

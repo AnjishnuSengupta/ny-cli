@@ -1,10 +1,10 @@
 import * as zokoanime from './zokoanime.mjs';
+import * as miruro from './miruro.mjs';
 import * as justanime from './justanime.mjs';
 import * as megaplay from './megaplay.mjs';
 import * as anikoto from './anikoto.mjs';
 import * as shiro from './shiro.mjs';
 import * as shonen from './shonen.mjs';
-import * as allanime from './allanime.mjs';
 import * as hianime from './hianime.mjs';
 import * as kickassanime from './kickassanime.mjs';
 import * as animeheaven from './animeheaven.mjs';
@@ -13,24 +13,24 @@ import { loadConfig } from '../config.mjs';
 
 const FAST_TIER1_NAMES = new Set([
   'zokoanime',
+  'miruro',
   'anikoto',
   'kickassanime',
   'shiro',
   'megaplay',
   'justanime',
   'shonen',
-  'allanime',
 ]);
 
 export const providers = [
   zokoanime,
+  miruro,
   anikoto,
   kickassanime,
   shiro,
   megaplay,
   justanime,
   shonen,
-  allanime,
   hianime,
   animeheaven,
   vidsrc,
@@ -38,6 +38,7 @@ export const providers = [
 
 const PROVIDER_BONUSES = {
   zokoanime: 20,
+  miruro: 20,
   anikoto: 19,
   'anikoto-bcdn': 19,
   vidtube: 19,
@@ -47,7 +48,6 @@ const PROVIDER_BONUSES = {
   justanime: 17,
   hianime: 16,
   shonen: 14,
-  allanime: 13,
   animeheaven: 10,
   'anikoto-embed': 8,
   vidsrc: 2,
@@ -148,7 +148,7 @@ async function resolveTierGroup(tierProviders, context, attempts) {
 
 /**
  * Multi-tier stream orchestrator modeled on nyanimev2:
- * 1. Fast Tier 1 JSON/XOR/AES APIs (zokoanime, justanime, megaplay, anikoto, shiro, shonen, allanime)
+ * 1. Fast Tier 1 JSON/XOR/SSR APIs (zokoanime, miruro, justanime, megaplay, anikoto, shiro, shonen)
  * 2. HTML/scraper Tier 1 fallbacks (hianime, kickassanime, animeheaven) — if Stage 1 yields 0
  * 3. Tier 2 web embeds (vidsrc) — if Stage 1 & 2 yield 0
  */

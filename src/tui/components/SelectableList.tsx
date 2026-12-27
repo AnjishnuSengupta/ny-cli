@@ -1,9 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Box, Text, useInput, type DOMElement } from 'ink';
+import { Box, Text, useInput, useStdout, type DOMElement } from 'ink';
 import type { ListItem } from '../../types.js';
 import { GLYPHS, theme, truncate } from '../theme.js';
 import { getNodeBounds, isPointInBounds, useMouse } from '../hooks/useTerminalMouse.js';
-import { GlowBox, useSharedAnimationPhase } from './AnimeEffects.js';
+import {
+  GlowBox,
+  hexToFgSgr,
+  isOverlayOpen,
+  paintCellsDirect,
+  subscribeSharedAnimation,
+  usePixelPosterProtocol,
+  useSharedAnimationPhase,
+} from './AnimeEffects.js';
 import { PillButton } from './Clickable.js';
 
 interface SelectableListProps {
@@ -51,12 +59,17 @@ export function SelectableList({
   animations = true,
   onFilterFocusChange,
 }: SelectableListProps) {
+  const { stdout } = useStdout();
+  const posterProto = usePixelPosterProtocol();
+  const hasPixelPoster = Boolean(posterProto);
+  const canDirectPaint = posterProto === 'kitty' || posterProto === 'iterm2';
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [filterQuery, setFilterQuery] = useState('');
   const [isFiltering, setIsFiltering] = useState(false);
-  const pulseTick = useSharedAnimationPhase(animations && focused) % CURSOR_FRAMES.length;
+  const pulseTick = useSharedAnimationPhase(animations && focused && !hasPixelPoster) % CURSOR_FRAMES.length;
   const rowRefs = useRef<Array<DOMElement | null>>([]);
   const containerRef = useRef<DOMElement | null>(null);
+  const relSelectedRef = useRef<number>(0);
 
   useEffect(() => {
     onFilterFocusChange?.(isFiltering && focused);
@@ -180,7 +193,22 @@ export function SelectableList({
   );
 
   const innerWidth = Math.max(20, width - 4);
-  const activeCursor = animations && focused ? CURSOR_FRAMES[pulseTick] : GLYPHS.cursor;
+  relSelectedRef.current = selectedIndex - startIdx;
+
+  useEffect(() => {
+    if (!animations || !focused || !canDirectPaint) return;
+    const fg = theme.sakura ? `\x1b[1m${hexToFgSgr(theme.sakura)}` : '\x1b[1m';
+    return subscribeSharedAnimation((rawPhase) => {
+      if (isOverlayOpen()) return;
+      const rowNode = rowRefs.current[relSelectedRef.current];
+      const bounds = getNodeBounds(rowNode);
+      if (!bounds) return;
+      const glyph = CURSOR_FRAMES[rawPhase % CURSOR_FRAMES.length];
+      paintCellsDirect(stdout, [{ row: bounds.top, col: bounds.left, text: `${fg}${glyph}` }]);
+    }, true);
+  }, [animations, focused, canDirectPaint, stdout]);
+
+  const activeCursor = animations && focused && !hasPixelPoster ? CURSOR_FRAMES[pulseTick] : GLYPHS.cursor;
 
   return (
     <Box ref={containerRef} width={width}>

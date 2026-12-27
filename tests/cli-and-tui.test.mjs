@@ -422,12 +422,12 @@ test('Providers: orchestrator exposes all nyanimev2 Tier 1/2 providers and keeps
   const names = providers.map((p) => p.name);
   for (const expected of [
     'zokoanime',
+    'miruro',
     'justanime',
     'megaplay',
     'anikoto',
     'shiro',
     'shonen',
-    'allanime',
     'hianime',
     'kickassanime',
     'animeheaven',
@@ -435,6 +435,7 @@ test('Providers: orchestrator exposes all nyanimev2 Tier 1/2 providers and keeps
   ]) {
     assert.ok(names.includes(expected), `Missing provider: ${expected}`);
   }
+  assert.ok(!names.includes('allanime'), 'allanime should be removed');
 
   const key = 'otaku-embed-v1';
   const raw = JSON.stringify({ src: 'https://cdn.test/master.m3u8', subtitles: [{ src: 'https://cdn.test/en.vtt', label: 'English' }] });
@@ -765,5 +766,182 @@ test('MPV Tracker: formats timestamps, builds resume/IPC args, preserves non-zer
     }
   } finally {
     cleanupPlayer();
+  }
+});
+
+test('TUI: Kitty/Konsole native poster stays zero-flicker while borders, cursor, and banner animate', async () => {
+  const { default: sharp } = await import('sharp');
+  const pngBuf = await sharp({
+    create: {
+      width: 32,
+      height: 32,
+      channels: 4,
+      background: { r: 244, g: 114, b: 182, alpha: 1 },
+    },
+  }).png().toBuffer();
+
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url || '/', 'http://127.0.0.1');
+    if (url.pathname === '/poster.png') {
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': String(pngBuf.length) });
+      res.end(pngBuf);
+      return;
+    }
+    const action = url.searchParams.get('action');
+    res.setHeader('Content-Type', 'application/json');
+    if (action === 'home') {
+      const port = server.address().port;
+      res.end(JSON.stringify({
+        success: true,
+        data: {
+          trendingAnimes: [
+            {
+              id: 'anilist::154587',
+              name: 'Frieren: Beyond Journeys End',
+              format: 'TV',
+              averageScore: 91,
+              genres: ['Adventure', 'Fantasy'],
+              poster: `http://127.0.0.1:${port}/poster.png`,
+            },
+          ],
+          spotlightAnimes: [],
+          mostPopularAnimes: [],
+        },
+      }));
+      return;
+    }
+    res.end(JSON.stringify({ success: true, data: {} }));
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  const bundle = path.join(ROOT, 'cli-terminal-fallback.mjs');
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'ny-cli-kitty-'));
+
+  try {
+    const pyScript = `
+import os, pty, fcntl, termios, struct, select, time, sys, json
+
+cols, rows, bundle = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp('node', ['node', bundle])
+
+fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', rows, cols, 0, 0))
+out = bytearray()
+start = time.time()
+placed_at = None
+idle_start = None
+idle_end = None
+idle_buf = bytearray()
+quit_sent = False
+
+while time.time() - start < 12.0:
+    r, _, _ = select.select([fd], [], [], 0.04)
+    if fd in r:
+        try:
+            chunk = os.read(fd, 8192)
+            if not chunk:
+                break
+            out.extend(chunk)
+            if idle_start is not None and idle_end is None:
+                idle_buf.extend(chunk)
+            ctext = chunk.decode('utf8', 'replace')
+            # Simulate real Kitty / Konsole capability query replies
+            if '\\x1b[16t' in ctext:
+                os.write(fd, b'\\x1b[6;18;9t')
+            if '\\x1b_Gi=31,s=1,v=1,a=q' in ctext:
+                os.write(fd, b'\\x1b_Gi=31;OK\\x1b\\\\\\x1b[?62;c')
+            elif '\\x1b[c' in ctext and placed_at is None:
+                os.write(fd, b'\\x1b[?62;c')
+            if 'ReportCellSize' in ctext:
+                os.write(fd, b'\\x1b]1337;ReportCellSize=18;9;1\\x1b\\\\')
+        except OSError:
+            break
+    if os.waitpid(pid, os.WNOHANG)[0] != 0:
+        break
+    now = time.time()
+    text = out.decode('utf8', 'replace')
+    if placed_at is None and '\\x1b_Ga=p,' in text:
+        placed_at = now
+    elif placed_at is not None and idle_start is None and (now - placed_at) >= 0.35:
+        idle_start = now
+    elif idle_start is not None and idle_end is None and (now - idle_start) >= 2.2:
+        idle_end = now
+        os.write(fd, b'q')
+        quit_sent = True
+    elif quit_sent and (now - idle_end) >= 1.5:
+        os.write(fd, b'q')
+
+res = os.waitpid(pid, os.WNOHANG)
+if res[0] == 0:
+    os.kill(pid, 9)
+    _, status = os.waitpid(pid, 0)
+else:
+    status = res[1]
+
+full = out.decode('utf8', 'replace')
+idle = idle_buf.decode('utf8', 'replace')
+print(json.dumps({
+    "exit": os.waitstatus_to_exitcode(status),
+    "initial_upload": '\\x1b_Gf=100' in full,
+    "initial_place": '\\x1b_Ga=p,' in full,
+    "idle_uploads": idle.count('\\x1b_Gf=100'),
+    "idle_places": idle.count('\\x1b_Ga=p,'),
+    "idle_deletes": idle.count('\\x1b_Ga=d,'),
+    "idle_2k": idle.count('\\x1b[2K'),
+    "idle_direct_frames": idle.count('\\x1b[?2026h\\x1b7'),
+    "idle_bytes": len(idle),
+}))
+`;
+
+    const env = {
+      ...process.env,
+      NY_PORT: String(port),
+      HOME: tmpHome,
+      XDG_CONFIG_HOME: path.join(tmpHome, '.config'),
+      XDG_STATE_HOME: path.join(tmpHome, '.state'),
+      XDG_DATA_HOME: path.join(tmpHome, '.data'),
+      XDG_CACHE_HOME: path.join(tmpHome, '.cache'),
+      TERM: 'xterm-kitty',
+      KONSOLE_VERSION: '240800',
+      COLORTERM: 'truecolor',
+      NO_COLOR: '',
+    };
+    delete env.CI;
+    delete env.CONTINUOUS_INTEGRATION;
+    delete env.GITHUB_ACTIONS;
+    for (const k of Object.keys(env)) {
+      if (k.startsWith('CI_')) delete env[k];
+    }
+
+    const res = await new Promise((resolve, reject) => {
+      const child = spawn('python3', ['-c', pyScript, '120', '34', bundle], { env });
+      let stdout = '';
+      let stderr = '';
+      child.stdout.on('data', (d) => { stdout += d.toString('utf8'); });
+      child.stderr.on('data', (d) => { stderr += d.toString('utf8'); });
+      const timer = setTimeout(() => {
+        child.kill('SIGKILL');
+        reject(new Error('Kitty PTY test timed out'));
+      }, 16000);
+      child.on('close', (code) => {
+        clearTimeout(timer);
+        resolve({ code, stdout, stderr });
+      });
+    });
+
+    assert.equal(res.code, 0, `Kitty PTY exited with ${res.code}: ${res.stderr}`);
+    const metrics = JSON.parse(res.stdout.trim().split('\n').pop());
+    assert.equal(metrics.initial_upload, true, `Expected initial Kitty f=100 upload: ${JSON.stringify(metrics)}`);
+    assert.equal(metrics.initial_place, true, `Expected initial Kitty a=p placement: ${JSON.stringify(metrics)}`);
+    assert.equal(metrics.idle_uploads, 0, `Expected 0 idle Kitty re-uploads: ${JSON.stringify(metrics)}`);
+    assert.equal(metrics.idle_deletes, 0, `Expected 0 idle Kitty deletes: ${JSON.stringify(metrics)}`);
+    assert.ok(metrics.idle_places <= 1, `Expected <=1 idle Kitty re-place (no blink loop): ${JSON.stringify(metrics)}`);
+    assert.ok(metrics.idle_2k < 8, `Expected incremental rendering without full-screen 2K sweeps: ${JSON.stringify(metrics)}`);
+    assert.ok(metrics.idle_direct_frames >= 3, `Expected direct cell-only border/cursor animation frames during idle: ${JSON.stringify(metrics)}`);
+  } finally {
+    server.close();
+    fs.rmSync(tmpHome, { recursive: true, force: true });
   }
 });

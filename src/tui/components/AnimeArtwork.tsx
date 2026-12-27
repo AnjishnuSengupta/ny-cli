@@ -170,10 +170,10 @@ export function AnimeArtwork({ title, imageUrl, width = 24, height = 11 }: Anime
   const innerW = Math.max(4, width - 2);
   const innerH = Math.max(3, height - 2);
 
-  // Keep native Kitty / iTerm2 / Sixel posters stamped cleanly after synchronized animation ticks
+  // Keep native Kitty / iTerm2 / Sixel posters steady and redraw only on real layout/visibility events
   useEffect(() => {
     if (!hwProtocol || !imgPath) return;
-    const unreg = registerPixelPoster(true);
+    const unreg = registerPixelPoster(true, hwProtocol);
     const onRedraw = () => setRedrawTick((n) => (n + 1) % 10000);
     artworkRedrawBus.on('redraw', onRedraw);
     return () => {

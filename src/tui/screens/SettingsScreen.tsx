@@ -24,12 +24,12 @@ const SKIP_MODES: Settings['skipMode'][] = ['off', 'chapters', 'auto'];
 const A4K_MODES: Settings['anime4kMode'][] = ['A', 'B', 'C', 'A+A', 'B+B', 'C+A'];
 const PROVIDER_ITEMS = [
   { key: 'zokoanime', label: 'ZokoAnime (Tier 1 - HLS)' },
+  { key: 'miruro', label: 'Miruro (Tier 1 - HLS/Multi-Sub)' },
   { key: 'justanime', label: 'JustAnime (Tier 1 - HLS)' },
   { key: 'megaplay', label: 'MegaPlay (Tier 1 - HLS)' },
   { key: 'anikoto', label: 'AniKoto (Tier 1 - HLS)' },
   { key: 'shiro', label: 'Shiro (Tier 1 - HLS)' },
   { key: 'shonen', label: 'Shonen (Tier 1 - HLS/MP4)' },
-  { key: 'allanime', label: 'AllAnime (Tier 1 - HLS/MP4)' },
   { key: 'hianime', label: 'HiAnime (Tier 1 - HLS)' },
   { key: 'kickassanime', label: 'KickAssAnime (Tier 1 - HLS)' },
   { key: 'animeheaven', label: 'AnimeHeaven (Tier 1 - MP4)' },

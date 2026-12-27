@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           ny-cli
-Version:        8.1.0
+Version:        8.2.0
 Release:        1%{?dist}
 Summary:        Beautiful terminal anime streaming client with artwork display and cloud sync
 
@@ -9,9 +9,9 @@ License:        MIT
 URL:            https://github.com/AnjishnuSengupta/ny-cli
 Source0:        %{name}-%{version}.tar.gz
 
-BuildRequires:  nodejs >= 20.18.0
+BuildRequires:  nodejs >= 22.0.0
 BuildRequires:  npm
-Requires:       nodejs >= 20.18.0
+Requires:       nodejs >= 22.0.0
 Recommends:     mpv chafa
 Suggests:       vlc
 AutoReqProv:    no
@@ -48,6 +48,12 @@ install -Dm644 README.md %{buildroot}%{_docdir}/%{name}/README.md
 %{_prefix}/lib/node_modules/@anjishnusengupta/ny-cli
 
 %changelog
+* Sun Dec 27 2026 Anjishnu Sengupta <itsaemail@duck.com> - 8.2.0-1
+- Release v8.2.0
+- Fix native Kitty/iTerm2/Sixel poster vanish/reappear flicker via Ink 8 incrementalRendering and direct cell-only border/cursor animations
+- Remove broken AllAnime provider (dropped upstream by ani-cli V5) and add Miruro (miruro.cx) Tier 1 HLS/multi-sub provider
+- Upgrade runtime/UI stack to Ink 8, React 19, TypeScript 7 (Node.js >= 22.0.0) and dynamic provider config validation
+
 * Sat Dec 26 2026 Anjishnu Sengupta <itsaemail@duck.com> - 8.1.0-1
 - Release v8.1.0
 - Add mpv JSON IPC timestamp tracking, Continue Watching auto-resume, and >= 90%% next-episode prompt

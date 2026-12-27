@@ -44,9 +44,9 @@ export function printHelp() {
 }
 
 export async function main(argv = process.argv.slice(2)) {
-  const [major, minor] = process.versions.node.split('.').map(Number);
-  if (major < 20 || (major === 20 && minor < 18)) {
-    process.stderr.write(`error: ny-cli requires Node.js >=20.18.0 (found ${process.version})\n`);
+  const [major] = process.versions.node.split('.').map(Number);
+  if (major < 22) {
+    process.stderr.write(`error: ny-cli requires Node.js >=22.0.0 (found ${process.version})\n`);
     process.exit(EXIT_CODES.ERROR);
   }
 

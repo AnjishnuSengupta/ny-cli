@@ -57,7 +57,7 @@ import { KeybindFooter } from './components/KeybindFooter.js';
 import { CommandPalette } from './components/CommandPalette.js';
 import { HelpOverlay } from './components/HelpOverlay.js';
 import { SelectableList } from './components/SelectableList.js';
-import { ExitSplash } from './components/AnimeEffects.js';
+import { artworkRedrawBus, ExitSplash, setOverlayOpen } from './components/AnimeEffects.js';
 import { HomeHubScreen } from './screens/HomeHubScreen.js';
 import { SearchScreen } from './screens/SearchScreen.js';
 import { BROWSE_CATEGORIES, BrowseResultsScreen, SEASON_OPTIONS } from './screens/BrowseScreen.js';
@@ -773,6 +773,17 @@ export function App({ version, initialQuery = '' }: AppProps) {
   });
 
   const overlaysActive = showPalette || showHelp;
+  const prevOverlaysRef = useRef(false);
+  useEffect(() => {
+    setOverlayOpen(overlaysActive);
+    if (prevOverlaysRef.current && !overlaysActive) {
+      setTimeout(() => artworkRedrawBus.emit('redraw'), 20).unref?.();
+    }
+    prevOverlaysRef.current = overlaysActive;
+    return () => {
+      setOverlayOpen(false);
+    };
+  }, [overlaysActive]);
   const activeDownloads = downloadQueue.filter((t) => t.status === 'pending' || t.status === 'downloading').length;
 
   const searchListItems: ListItem[] = searchResults.map((a) => ({

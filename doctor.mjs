@@ -174,14 +174,14 @@ export async function runDoctor(options = {}) {
 
   // 2. Node version
   const nodeVersion = process.version;
-  const [major, minor] = process.versions.node.split('.').map(Number);
-  const nodeSupported = major > 20 || (major === 20 && minor >= 18);
-  checks.push({ name: 'node', ok: nodeSupported, value: nodeVersion, required: '>=20.18.0' });
+  const [major] = process.versions.node.split('.').map(Number);
+  const nodeSupported = major >= 22;
+  checks.push({ name: 'node', ok: nodeSupported, value: nodeVersion, required: '>=22.0.0' });
   if (nodeSupported) {
-    log(`Node.js:         ${nodeVersion} ${c('32', '(supported: >=20.18.0)')}`);
+    log(`Node.js:         ${nodeVersion} ${c('32', '(supported: >=22.0.0)')}`);
   } else {
-    log(`Node.js:         ${nodeVersion} ${c('1;31', '(UNSUPPORTED: needs >=20.18.0)')}`);
-    remediations.push('Upgrade Node.js to >= 20.18.0');
+    log(`Node.js:         ${nodeVersion} ${c('1;31', '(UNSUPPORTED: needs >=22.0.0)')}`);
+    remediations.push('Upgrade Node.js to >= 22.0.0');
     hasFatalError = true;
   }
 

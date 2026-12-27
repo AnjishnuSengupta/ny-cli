@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useStdout } from 'ink';
+import { artworkRedrawBus } from '../components/AnimeEffects.js';
 
 export type LayoutMode = 'wide' | 'medium' | 'compact';
 
@@ -65,9 +66,10 @@ export function computeLayout(cols: number, rows: number): TerminalLayout {
 
 export function useTerminalSize(): TerminalLayout {
   const { stdout } = useStdout();
+  const termOut = stdout as unknown as NodeJS.WriteStream;
   const [size, setSize] = useState(() => ({
-    cols: stdout.columns || 80,
-    rows: stdout.rows || 24,
+    cols: termOut.columns || 80,
+    rows: termOut.rows || 24,
   }));
 
   useEffect(() => {
@@ -76,9 +78,10 @@ export function useTerminalSize(): TerminalLayout {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
         setSize({
-          cols: stdout.columns || 80,
-          rows: stdout.rows || 24,
+          cols: termOut.columns || 80,
+          rows: termOut.rows || 24,
         });
+        setTimeout(() => artworkRedrawBus.emit('redraw'), 30).unref?.();
       }, 40);
     };
     stdout.on('resize', onResize);
@@ -86,7 +89,7 @@ export function useTerminalSize(): TerminalLayout {
       if (timer) clearTimeout(timer);
       stdout.off('resize', onResize);
     };
-  }, [stdout]);
+  }, [stdout, termOut]);
 
   return computeLayout(size.cols, size.rows);
 }

@@ -315,14 +315,14 @@ install_system_pkg() {
 }
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# PREREQUISITES: Node >= 20.18.0 and npm
+# PREREQUISITES: Node >= 22.0.0 and npm
 # ═══════════════════════════════════════════════════════════════════════════════
 printf "${CYAN}Checking Node.js & npm...${RESET}\n"
 
 check_node_version() {
     command -v node >/dev/null 2>&1 && node -e '
-      const [major, minor] = process.versions.node.split(".").map(Number);
-      if (major < 20 || (major === 20 && minor < 18)) process.exit(1);
+      const [major] = process.versions.node.split(".").map(Number);
+      if (major < 22) process.exit(1);
     ' 2>/dev/null
 }
 
@@ -340,13 +340,13 @@ fi
 
 if ! command -v node >/dev/null 2>&1; then
     printf "${RED}✗ Node.js is not installed.${RESET}\n"
-    printf "  ny-cli requires Node.js >= 20.18.0.\n"
+    printf "  ny-cli requires Node.js >= 22.0.0.\n"
     printf "  Install via nvm/fnm or from https://nodejs.org, then re-run this installer.\n"
     exit 1
 fi
 
 if ! check_node_version; then
-    printf "${RED}✗ Node.js >= 20.18.0 required (found $(node -v))${RESET}\n"
+    printf "${RED}✗ Node.js >= 22.0.0 required (found $(node -v))${RESET}\n"
     printf "  Hint: install Node.js 22+ via fnm/nvm or your distro's NodeSource repository.\n"
     exit 1
 fi

@@ -1,3 +1,12 @@
+ny-cli (8.2.0-1) unstable; urgency=medium
+
+  * Release 8.2.0
+  * Fix native poster flicker via Ink 8 incrementalRendering and direct cell-only border/cursor animations
+  * Remove broken AllAnime provider and add Miruro (miruro.cx) Tier 1 HLS/multi-sub provider
+  * Upgrade to Ink 8, React 19, TypeScript 7 (Node.js >= 22.0.0)
+
+ -- Anjishnu Sengupta <itsaemail@duck.com>  Sun, 27 Dec 2026 14:25:00 +0000
+
 ny-cli (8.1.0-1) unstable; urgency=medium
 
   * Release 8.1.0

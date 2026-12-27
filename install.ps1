@@ -41,7 +41,7 @@ if (-not $hasNode) {
     if ($nodeInstalled) {
         $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
     } else {
-        Write-Error "Please install Node.js >= 20.18.0 from https://nodejs.org"
+        Write-Error "Please install Node.js >= 22.0.0 from https://nodejs.org"
         exit 1
     }
 }
@@ -50,9 +50,8 @@ try {
     $nodeVer = & node -e 'console.log(process.versions.node)'
     $parts = $nodeVer.Split('.')
     $major = [int]$parts[0]
-    $minor = [int]$parts[1]
-    if ($major -lt 20 -or ($major -eq 20 -and $minor -lt 18)) {
-        Write-Error "Node.js >= 20.18.0 is required (found v$nodeVer). Please update Node.js."
+    if ($major -lt 22) {
+        Write-Error "Node.js >= 22.0.0 is required (found v$nodeVer). Please update Node.js."
         exit 1
     }
     Write-Host "✓ Node.js v$nodeVer" -ForegroundColor Green

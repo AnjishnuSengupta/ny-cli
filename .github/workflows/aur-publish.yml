@@ -41,7 +41,7 @@ jobs:
             echo -e "\turl = https://github.com/AnjishnuSengupta/ny-cli"
             echo -e "\tarch = any"
             echo -e "\tlicense = MIT"
-            echo -e "\tdepends = nodejs>=20.18.0"
+            echo -e "\tdepends = nodejs>=22.0.0"
             echo -e "\tdepends = npm"
             echo -e "\toptdepends = mpv: recommended video player with IPC support"
             echo -e "\toptdepends = vlc: alternative video player"

@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
-import React, { useEffect, useState } from 'react';
-import { Box, Text, useInput } from 'ink';
+import React, { useEffect, useRef, useState } from 'react';
+import { Box, Text, useInput, useStdout, type DOMElement } from 'ink';
 import {
   ASCII_BANNER,
   blendHex,
@@ -12,45 +12,129 @@ import {
   SAKURA_GRADIENT,
   theme,
 } from '../theme.js';
+import { getNodeBounds } from '../hooks/useTerminalMouse.js';
+
+export type PixelPosterProtocol = 'kitty' | 'iterm2' | 'sixel';
 
 export const artworkRedrawBus = new EventEmitter();
 artworkRedrawBus.setMaxListeners(32);
+
+export const pixelPosterBus = new EventEmitter();
+pixelPosterBus.setMaxListeners(64);
 
 const sharedAnimBus = new EventEmitter();
 sharedAnimBus.setMaxListeners(64);
 let sharedPhase = 0;
 let sharedTimer: ReturnType<typeof setInterval> | null = null;
 let sharedSubscribers = 0;
-let pixelPosterCount = 0;
 
-export function registerPixelPoster(active: boolean): () => void {
+const activePosters = new Map<symbol, PixelPosterProtocol>();
+let overlayOpen = false;
+
+function currentPixelPosterProtocol(): PixelPosterProtocol | null {
+  if (activePosters.size === 0) return null;
+  for (const proto of activePosters.values()) {
+    if (proto === 'sixel') return 'sixel';
+  }
+  for (const proto of activePosters.values()) {
+    if (proto === 'iterm2') return 'iterm2';
+  }
+  return 'kitty';
+}
+
+export function registerPixelPoster(active: boolean, protocol: PixelPosterProtocol = 'kitty'): () => void {
   if (!active) return () => {};
-  pixelPosterCount++;
-  restartSharedTimerIfRunning();
+  const token = Symbol('pixel-poster');
+  const prev = currentPixelPosterProtocol();
+  activePosters.set(token, protocol);
+  const next = currentPixelPosterProtocol();
+  if (next !== prev) pixelPosterBus.emit('change', next);
   return () => {
-    pixelPosterCount = Math.max(0, pixelPosterCount - 1);
-    restartSharedTimerIfRunning();
+    const before = currentPixelPosterProtocol();
+    activePosters.delete(token);
+    const after = currentPixelPosterProtocol();
+    if (after !== before) pixelPosterBus.emit('change', after);
   };
+}
+
+export function setOverlayOpen(open: boolean): void {
+  overlayOpen = open;
+}
+
+export function isOverlayOpen(): boolean {
+  return overlayOpen;
+}
+
+export function usePixelPosterProtocol(): PixelPosterProtocol | null {
+  const [proto, setProto] = useState<PixelPosterProtocol | null>(() => currentPixelPosterProtocol());
+  useEffect(() => {
+    const onChange = (next: PixelPosterProtocol | null) => setProto(next);
+    pixelPosterBus.on('change', onChange);
+    setProto(currentPixelPosterProtocol());
+    return () => {
+      pixelPosterBus.off('change', onChange);
+    };
+  }, []);
+  return proto;
+}
+
+export function useHasPixelPoster(): boolean {
+  return Boolean(usePixelPosterProtocol());
+}
+
+export function hexToFgSgr(hex: string): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return '';
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  if ([r, g, b].some((n) => Number.isNaN(n))) return '';
+  return `\x1b[38;2;${r};${g};${b}m`;
+}
+
+export function paintCellsDirect(
+  stdout: NodeJS.WritableStream | undefined,
+  writes: Array<{ row: number; col: number; text: string }>
+): void {
+  if (!stdout || !writes.length || NO_COLOR_MODE || overlayOpen) return;
+  const termOut = stdout as unknown as NodeJS.WriteStream;
+  if (!termOut.isTTY) return;
+  const maxRows = termOut.rows || 24;
+  const maxCols = termOut.columns || 80;
+  let out = '\x1b[?2026h\x1b7';
+  let wroteAny = false;
+  for (const w of writes) {
+    if (w.row < 1 || w.col < 1 || w.row > maxRows || w.col > maxCols) continue;
+    out += `\x1b[${w.row};${w.col}H${w.text}`;
+    wroteAny = true;
+  }
+  if (!wroteAny) return;
+  out += '\x1b[0m\x1b8\x1b[?2026l';
+  termOut.write(out);
 }
 
 function startSharedTimer() {
   if (sharedTimer) return;
-  const intervalMs = pixelPosterCount > 0 ? 420 : 180;
   sharedTimer = setInterval(() => {
     sharedPhase = (sharedPhase + 1) % 1200;
     sharedAnimBus.emit('tick', sharedPhase);
-    if (pixelPosterCount > 0) {
-      setTimeout(() => artworkRedrawBus.emit('redraw'), 48).unref?.();
-    }
-  }, intervalMs);
+  }, 180);
   sharedTimer.unref?.();
 }
 
-function restartSharedTimerIfRunning() {
-  if (!sharedTimer) return;
-  clearInterval(sharedTimer);
-  sharedTimer = null;
+export function subscribeSharedAnimation(onTick: (phase: number) => void, active: boolean): () => void {
+  if (!active) return () => {};
+  sharedSubscribers++;
   startSharedTimer();
+  sharedAnimBus.on('tick', onTick);
+  return () => {
+    sharedAnimBus.off('tick', onTick);
+    sharedSubscribers = Math.max(0, sharedSubscribers - 1);
+    if (sharedSubscribers === 0 && sharedTimer) {
+      clearInterval(sharedTimer);
+      sharedTimer = null;
+    }
+  };
 }
 
 export function useSharedAnimationPhase(active: boolean): number {
@@ -58,18 +142,7 @@ export function useSharedAnimationPhase(active: boolean): number {
 
   useEffect(() => {
     if (!active) return;
-    sharedSubscribers++;
-    startSharedTimer();
-    const onTick = (p: number) => setPhase(p);
-    sharedAnimBus.on('tick', onTick);
-    return () => {
-      sharedAnimBus.off('tick', onTick);
-      sharedSubscribers = Math.max(0, sharedSubscribers - 1);
-      if (sharedSubscribers === 0 && sharedTimer) {
-        clearInterval(sharedTimer);
-        sharedTimer = null;
-      }
-    };
+    return subscribeSharedAnimation((p) => setPhase(p), true);
   }, [active]);
 
   return phase;
@@ -202,6 +275,9 @@ export function WaveText({
 
 /**
  * Subtle pulsing neon border box for focal cards.
+ * When a native pixel poster (Kitty / iTerm2) is active, pins Ink's JSX borderColor
+ * so Ink never emits eraseEndLine across poster rows, and repaints ONLY perimeter
+ * border cells via synchronized direct ANSI cursor addressing.
  */
 export function GlowBox({
   children,
@@ -232,18 +308,49 @@ export function GlowBox({
   justifyContent?: 'flex-start' | 'center' | 'flex-end' | 'space-between' | 'space-around';
   alignItems?: 'flex-start' | 'center' | 'flex-end' | 'stretch';
 }) {
-  const phase = useSharedAnimationPhase(Boolean(active && animations && !NO_COLOR_MODE)) % 24;
+  const { stdout } = useStdout();
+  const boxRef = useRef<DOMElement | null>(null);
+  const posterProto = usePixelPosterProtocol();
+  const hasPixelPoster = Boolean(posterProto);
+  const canDirectPaint = posterProto === 'kitty' || posterProto === 'iterm2';
+  const shouldAnimate = Boolean(active && animations && !NO_COLOR_MODE);
+
+  const phase = useSharedAnimationPhase(shouldAnimate && !hasPixelPoster) % 24;
+
+  useEffect(() => {
+    if (!shouldAnimate || !canDirectPaint) return;
+    return subscribeSharedAnimation((rawPhase) => {
+      if (overlayOpen) return;
+      const bounds = getNodeBounds(boxRef.current);
+      if (!bounds || bounds.width < 2 || bounds.height < 2) return;
+      const p = rawPhase % 24;
+      const hex = blendHex(baseColor, glowColor, (Math.sin((p / 24) * Math.PI * 2) + 1) / 2);
+      const fg = hexToFgSgr(hex);
+      if (!fg) return;
+      const horiz = '─'.repeat(Math.max(0, bounds.width - 2));
+      const writes: Array<{ row: number; col: number; text: string }> = [
+        { row: bounds.top, col: bounds.left, text: `${fg}╭${horiz}╮` },
+        { row: bounds.bottom, col: bounds.left, text: `${fg}╰${horiz}╯` },
+      ];
+      for (let r = bounds.top + 1; r < bounds.bottom; r++) {
+        writes.push({ row: r, col: bounds.left, text: `${fg}│` });
+        writes.push({ row: r, col: bounds.right, text: `${fg}│` });
+      }
+      paintCellsDirect(stdout, writes);
+    }, true);
+  }, [shouldAnimate, canDirectPaint, baseColor, glowColor, stdout]);
 
   const borderColor = NO_COLOR_MODE
     ? undefined
     : !active
       ? theme.slate
-      : !animations
+      : !animations || hasPixelPoster
         ? baseColor
         : blendHex(baseColor, glowColor, (Math.sin((phase / 24) * Math.PI * 2) + 1) / 2);
 
   return (
     <Box
+      ref={boxRef}
       width={width}
       height={height}
       flexDirection="column"

@@ -9,7 +9,7 @@ import { TerminalInfoProvider } from "ink-picture";
 
 // src/tui/App.tsx
 import { EventEmitter as EventEmitter3 } from "node:events";
-import React17, { useCallback, useEffect as useEffect9, useRef as useRef5, useState as useState13 } from "react";
+import React17, { useCallback, useEffect as useEffect9, useRef as useRef6, useState as useState13 } from "react";
 import { Box as Box17, useApp, useInput as useInput10 } from "ink";
 
 // src/tui/theme.ts
@@ -162,8 +162,539 @@ function truncate(str, maxLen) {
 }
 
 // src/tui/hooks/useTerminalSize.ts
-import { useState, useEffect } from "react";
-import { useStdout } from "ink";
+import { useState as useState2, useEffect as useEffect3 } from "react";
+import { useStdout as useStdout2 } from "ink";
+
+// src/tui/components/AnimeEffects.tsx
+import { EventEmitter as EventEmitter2 } from "node:events";
+import React, { useEffect as useEffect2, useRef as useRef2, useState } from "react";
+import { Box, Text, useInput, useStdout } from "ink";
+
+// src/tui/hooks/useTerminalMouse.ts
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
+import { StringDecoder } from "node:string_decoder";
+import { useEffect, useRef } from "react";
+var mouseBus = new EventEmitter();
+mouseBus.setMaxListeners(64);
+var SGR_MOUSE_RE = /\x1b\[<(\d+);(\d+);(\d+)([Mm])/g;
+var X10_MOUSE_RE = /\x1b\[M([\s\S]{3})/g;
+var TRAILING_SGR_PREFIX_RE = /\x1b(?:\[(?:<(?:[\d;]{0,20})?)?)?$/;
+var TRAILING_X10_PREFIX_RE = /\x1b\[M[\s\S]{0,2}$/;
+function decodeSgrEvent(code, col, row, terminator) {
+  const shift = Boolean(code & 4);
+  const meta = Boolean(code & 8);
+  const ctrl = Boolean(code & 16);
+  if (code & 64) {
+    const dir = code & 3;
+    const type = dir === 0 ? "scrollUp" : dir === 1 ? "scrollDown" : dir === 2 ? "scrollLeft" : "scrollRight";
+    return { type, button: "wheel", col, row, shift, meta, ctrl };
+  }
+  if (code & 32) {
+    return null;
+  }
+  const low = code & 3;
+  const button = low === 0 ? "left" : low === 1 ? "middle" : low === 2 ? "right" : "none";
+  if (button === "none") return null;
+  return {
+    type: terminator === "m" ? "release" : "press",
+    button,
+    col,
+    row,
+    shift,
+    meta,
+    ctrl
+  };
+}
+function extractMouseEvents(chunkText, pending = "") {
+  const combined = pending + chunkText;
+  const events = [];
+  let processable = combined;
+  let nextPending = "";
+  const sgrPrefixMatch = combined.match(TRAILING_SGR_PREFIX_RE);
+  const x10PrefixMatch = combined.match(TRAILING_X10_PREFIX_RE);
+  if (sgrPrefixMatch && sgrPrefixMatch[0].length <= 24) {
+    nextPending = sgrPrefixMatch[0];
+    processable = combined.slice(0, -nextPending.length);
+  } else if (x10PrefixMatch) {
+    nextPending = x10PrefixMatch[0];
+    processable = combined.slice(0, -nextPending.length);
+  }
+  let stripped = processable.replace(SGR_MOUSE_RE, (_full, codeStr, colStr, rowStr, term) => {
+    const ev = decodeSgrEvent(Number(codeStr), Number(colStr), Number(rowStr), term);
+    if (ev) events.push(ev);
+    return "";
+  });
+  stripped = stripped.replace(X10_MOUSE_RE, (_full, payload) => {
+    const cb = payload.charCodeAt(0) - 32;
+    const cx = payload.charCodeAt(1) - 32;
+    const cy = payload.charCodeAt(2) - 32;
+    if (cb >= 0 && cx >= 1 && cy >= 1) {
+      const low = cb & 3;
+      if (cb & 64) {
+        events.push({
+          type: low === 0 ? "scrollUp" : "scrollDown",
+          button: "wheel",
+          col: cx,
+          row: cy,
+          shift: Boolean(cb & 4),
+          meta: Boolean(cb & 8),
+          ctrl: Boolean(cb & 16)
+        });
+      } else if (low === 3) {
+        events.push({
+          type: "release",
+          button: "left",
+          col: cx,
+          row: cy,
+          shift: Boolean(cb & 4),
+          meta: Boolean(cb & 8),
+          ctrl: Boolean(cb & 16)
+        });
+      } else {
+        const button = low === 0 ? "left" : low === 1 ? "middle" : "right";
+        events.push({
+          type: "press",
+          button,
+          col: cx,
+          row: cy,
+          shift: Boolean(cb & 4),
+          meta: Boolean(cb & 8),
+          ctrl: Boolean(cb & 16)
+        });
+      }
+    }
+    return "";
+  });
+  return { keyboardText: stripped, events, nextPending };
+}
+function createMouseFilteredStdin(sourceStdin) {
+  const pass = new PassThrough();
+  const decoder = new StringDecoder("utf8");
+  let pending = "";
+  let flushTimer = null;
+  let cleaned = false;
+  pass.isTTY = Boolean(sourceStdin.isTTY);
+  pass.setRawMode = (mode) => {
+    try {
+      sourceStdin.setRawMode?.(mode);
+    } catch {
+    }
+    return pass;
+  };
+  pass.ref = () => {
+    sourceStdin.ref?.();
+    return pass;
+  };
+  pass.unref = () => {
+    sourceStdin.unref?.();
+    return pass;
+  };
+  const clearFlushTimer = () => {
+    if (flushTimer) {
+      clearTimeout(flushTimer);
+      flushTimer = null;
+    }
+  };
+  const schedulePendingFlush = () => {
+    clearFlushTimer();
+    if (!pending) return;
+    flushTimer = setTimeout(() => {
+      flushTimer = null;
+      if (!pending || cleaned) return;
+      const toFlush = pending;
+      pending = "";
+      pass.write(toFlush);
+    }, 12);
+    flushTimer.unref?.();
+  };
+  const onData = (chunk) => {
+    if (cleaned) return;
+    clearFlushTimer();
+    const text = typeof chunk === "string" ? chunk : decoder.write(chunk);
+    if (!text) return;
+    const { keyboardText, events, nextPending } = extractMouseEvents(text, pending);
+    pending = nextPending;
+    if (keyboardText) {
+      pass.write(keyboardText);
+    }
+    for (const ev of events) {
+      mouseBus.emit("mouse", ev);
+    }
+    if (pending) {
+      schedulePendingFlush();
+    }
+  };
+  const onEnd = () => {
+    clearFlushTimer();
+    const tail = decoder.end();
+    if (pending || tail) {
+      pass.write(pending + tail);
+      pending = "";
+    }
+    pass.end();
+  };
+  sourceStdin.on("data", onData);
+  sourceStdin.on("end", onEnd);
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    clearFlushTimer();
+    sourceStdin.off("data", onData);
+    sourceStdin.off("end", onEnd);
+  };
+  return {
+    stdin: pass,
+    cleanup
+  };
+}
+function getNodeBounds(node) {
+  if (!node?.yogaNode) return null;
+  let left = 0;
+  let top = 0;
+  let cur = node;
+  while (cur) {
+    if (cur.yogaNode) {
+      left += cur.yogaNode.getComputedLeft() || 0;
+      top += cur.yogaNode.getComputedTop() || 0;
+    }
+    cur = cur.parentNode;
+  }
+  const width = Math.max(0, Math.round(node.yogaNode.getComputedWidth() || 0));
+  const height = Math.max(0, Math.round(node.yogaNode.getComputedHeight() || 0));
+  if (width === 0 || height === 0) return null;
+  const col1 = Math.round(left) + 1;
+  const row1 = Math.round(top) + 1;
+  return {
+    left: col1,
+    top: row1,
+    right: col1 + width - 1,
+    bottom: row1 + height - 1,
+    width,
+    height
+  };
+}
+function isPointInBounds(bounds, col, row) {
+  if (!bounds) return false;
+  return col >= bounds.left && col <= bounds.right && row >= bounds.top && row <= bounds.bottom;
+}
+function useMouse(handler, options = {}) {
+  const isActive = options.isActive ?? true;
+  const handlerRef = useRef(handler);
+  handlerRef.current = handler;
+  useEffect(() => {
+    if (!isActive) return;
+    const listener = (ev) => handlerRef.current(ev);
+    mouseBus.on("mouse", listener);
+    return () => {
+      mouseBus.off("mouse", listener);
+    };
+  }, [isActive]);
+}
+function useBoxClick(ref, onClick, options = {}) {
+  const isActive = options.isActive ?? true;
+  const onClickRef = useRef(onClick);
+  onClickRef.current = onClick;
+  useMouse(
+    (ev) => {
+      if (ev.type !== "press" || ev.button !== "left") return;
+      const bounds = getNodeBounds(ref.current);
+      if (isPointInBounds(bounds, ev.col, ev.row)) {
+        onClickRef.current(ev);
+      }
+    },
+    { isActive }
+  );
+}
+
+// src/tui/components/AnimeEffects.tsx
+var artworkRedrawBus = new EventEmitter2();
+artworkRedrawBus.setMaxListeners(32);
+var pixelPosterBus = new EventEmitter2();
+pixelPosterBus.setMaxListeners(64);
+var sharedAnimBus = new EventEmitter2();
+sharedAnimBus.setMaxListeners(64);
+var sharedPhase = 0;
+var sharedTimer = null;
+var sharedSubscribers = 0;
+var activePosters = /* @__PURE__ */ new Map();
+var overlayOpen = false;
+function currentPixelPosterProtocol() {
+  if (activePosters.size === 0) return null;
+  for (const proto of activePosters.values()) {
+    if (proto === "sixel") return "sixel";
+  }
+  for (const proto of activePosters.values()) {
+    if (proto === "iterm2") return "iterm2";
+  }
+  return "kitty";
+}
+function registerPixelPoster(active, protocol = "kitty") {
+  if (!active) return () => {
+  };
+  const token = /* @__PURE__ */ Symbol("pixel-poster");
+  const prev = currentPixelPosterProtocol();
+  activePosters.set(token, protocol);
+  const next = currentPixelPosterProtocol();
+  if (next !== prev) pixelPosterBus.emit("change", next);
+  return () => {
+    const before = currentPixelPosterProtocol();
+    activePosters.delete(token);
+    const after = currentPixelPosterProtocol();
+    if (after !== before) pixelPosterBus.emit("change", after);
+  };
+}
+function setOverlayOpen(open) {
+  overlayOpen = open;
+}
+function isOverlayOpen() {
+  return overlayOpen;
+}
+function usePixelPosterProtocol() {
+  const [proto, setProto] = useState(() => currentPixelPosterProtocol());
+  useEffect2(() => {
+    const onChange = (next) => setProto(next);
+    pixelPosterBus.on("change", onChange);
+    setProto(currentPixelPosterProtocol());
+    return () => {
+      pixelPosterBus.off("change", onChange);
+    };
+  }, []);
+  return proto;
+}
+function hexToFgSgr(hex) {
+  const clean = hex.replace("#", "");
+  if (clean.length !== 6) return "";
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  if ([r, g, b].some((n) => Number.isNaN(n))) return "";
+  return `\x1B[38;2;${r};${g};${b}m`;
+}
+function paintCellsDirect(stdout, writes) {
+  if (!stdout || !writes.length || NO_COLOR_MODE || overlayOpen) return;
+  const termOut = stdout;
+  if (!termOut.isTTY) return;
+  const maxRows = termOut.rows || 24;
+  const maxCols = termOut.columns || 80;
+  let out = "\x1B[?2026h\x1B7";
+  let wroteAny = false;
+  for (const w of writes) {
+    if (w.row < 1 || w.col < 1 || w.row > maxRows || w.col > maxCols) continue;
+    out += `\x1B[${w.row};${w.col}H${w.text}`;
+    wroteAny = true;
+  }
+  if (!wroteAny) return;
+  out += "\x1B[0m\x1B8\x1B[?2026l";
+  termOut.write(out);
+}
+function startSharedTimer() {
+  if (sharedTimer) return;
+  sharedTimer = setInterval(() => {
+    sharedPhase = (sharedPhase + 1) % 1200;
+    sharedAnimBus.emit("tick", sharedPhase);
+  }, 180);
+  sharedTimer.unref?.();
+}
+function subscribeSharedAnimation(onTick, active) {
+  if (!active) return () => {
+  };
+  sharedSubscribers++;
+  startSharedTimer();
+  sharedAnimBus.on("tick", onTick);
+  return () => {
+    sharedAnimBus.off("tick", onTick);
+    sharedSubscribers = Math.max(0, sharedSubscribers - 1);
+    if (sharedSubscribers === 0 && sharedTimer) {
+      clearInterval(sharedTimer);
+      sharedTimer = null;
+    }
+  };
+}
+function useSharedAnimationPhase(active) {
+  const [phase, setPhase] = useState(sharedPhase);
+  useEffect2(() => {
+    if (!active) return;
+    return subscribeSharedAnimation((p) => setPhase(p), true);
+  }, [active]);
+  return phase;
+}
+var SAKURA_GLYPHS = ["\u2726", "\uFF61", "\u22C6", "\xB7", "\u2727", "\xB0"];
+function AnimatedHeroBanner({
+  animations,
+  showParticles = true
+}) {
+  const phase = useSharedAnimationPhase(animations) % 60;
+  return /* @__PURE__ */ React.createElement(Box, { flexDirection: "column", alignItems: "center" }, ASCII_BANNER.map((line, row) => {
+    const leftIdx = (row + Math.floor(phase / 3)) % SAKURA_GLYPHS.length;
+    const rightIdx = (row + 3 + Math.floor(phase / 4)) % SAKURA_GLYPHS.length;
+    const posL = animations ? (row + Math.floor(phase / 4)) % 5 : row % 5;
+    const posR = 4 - posL;
+    const leftTrack = " ".repeat(posL) + SAKURA_GLYPHS[leftIdx] + " ".repeat(5 - posL);
+    const rightTrack = " ".repeat(posR) + SAKURA_GLYPHS[rightIdx] + " ".repeat(5 - posR);
+    const pColorL = gradientColor(row + phase, 60, SAKURA_GRADIENT);
+    const pColorR = gradientColor(row + 20 + phase, 60, SAKURA_GRADIENT);
+    const segSize = 4;
+    const segments = [];
+    for (let col = 0; col < line.length; col += segSize) {
+      const idx = (row * 2 + Math.floor(col / segSize) + Math.floor(phase / 2)) % 24;
+      segments.push({
+        text: line.slice(col, col + segSize),
+        color: gradientColor(idx, 24)
+      });
+    }
+    return /* @__PURE__ */ React.createElement(Box, { key: row, justifyContent: "center" }, showParticles ? /* @__PURE__ */ React.createElement(Text, { color: pColorL, dimColor: row % 2 === 1 }, leftTrack) : null, /* @__PURE__ */ React.createElement(Text, { bold: true }, segments.map((seg, i) => /* @__PURE__ */ React.createElement(Text, { key: i, color: seg.color }, seg.text))), showParticles ? /* @__PURE__ */ React.createElement(Text, { color: pColorR, dimColor: row % 2 === 0 }, rightTrack) : null);
+  }));
+}
+function ShimmerText({
+  text,
+  animations = true
+}) {
+  const rawPhase = useSharedAnimationPhase(animations && !NO_COLOR_MODE && text.length > 0);
+  const offset = text.length > 0 ? rawPhase % text.length : 0;
+  if (!animations || NO_COLOR_MODE) {
+    return /* @__PURE__ */ React.createElement(Text, { color: theme.sakura, bold: true }, text);
+  }
+  return /* @__PURE__ */ React.createElement(Text, null, text.split("").map((ch, idx) => /* @__PURE__ */ React.createElement(
+    Text,
+    {
+      key: idx,
+      color: gradientColor((idx + offset) % Math.max(2, text.length), Math.max(2, text.length), SAKURA_GRADIENT),
+      bold: true
+    },
+    ch
+  )));
+}
+function WaveText({
+  text,
+  animations = true
+}) {
+  const phase = useSharedAnimationPhase(animations && !NO_COLOR_MODE) % 60;
+  if (!animations || NO_COLOR_MODE) {
+    return /* @__PURE__ */ React.createElement(Text, { color: theme.cyan, bold: true }, text);
+  }
+  return /* @__PURE__ */ React.createElement(Text, null, text.split("").map((ch, idx) => /* @__PURE__ */ React.createElement(Text, { key: idx, color: GRADIENT[(idx + phase) % GRADIENT.length], bold: true }, ch)));
+}
+function GlowBox({
+  children,
+  baseColor = "#8B5CF6",
+  glowColor = "#F472B6",
+  active = true,
+  animations = true,
+  width,
+  height,
+  paddingX = 1,
+  paddingY = 0,
+  marginRight,
+  marginBottom,
+  justifyContent,
+  alignItems
+}) {
+  const { stdout } = useStdout();
+  const boxRef = useRef2(null);
+  const posterProto = usePixelPosterProtocol();
+  const hasPixelPoster = Boolean(posterProto);
+  const canDirectPaint = posterProto === "kitty" || posterProto === "iterm2";
+  const shouldAnimate = Boolean(active && animations && !NO_COLOR_MODE);
+  const phase = useSharedAnimationPhase(shouldAnimate && !hasPixelPoster) % 24;
+  useEffect2(() => {
+    if (!shouldAnimate || !canDirectPaint) return;
+    return subscribeSharedAnimation((rawPhase) => {
+      if (overlayOpen) return;
+      const bounds = getNodeBounds(boxRef.current);
+      if (!bounds || bounds.width < 2 || bounds.height < 2) return;
+      const p = rawPhase % 24;
+      const hex = blendHex(baseColor, glowColor, (Math.sin(p / 24 * Math.PI * 2) + 1) / 2);
+      const fg = hexToFgSgr(hex);
+      if (!fg) return;
+      const horiz = "\u2500".repeat(Math.max(0, bounds.width - 2));
+      const writes = [
+        { row: bounds.top, col: bounds.left, text: `${fg}\u256D${horiz}\u256E` },
+        { row: bounds.bottom, col: bounds.left, text: `${fg}\u2570${horiz}\u256F` }
+      ];
+      for (let r = bounds.top + 1; r < bounds.bottom; r++) {
+        writes.push({ row: r, col: bounds.left, text: `${fg}\u2502` });
+        writes.push({ row: r, col: bounds.right, text: `${fg}\u2502` });
+      }
+      paintCellsDirect(stdout, writes);
+    }, true);
+  }, [shouldAnimate, canDirectPaint, baseColor, glowColor, stdout]);
+  const borderColor = NO_COLOR_MODE ? void 0 : !active ? theme.slate : !animations || hasPixelPoster ? baseColor : blendHex(baseColor, glowColor, (Math.sin(phase / 24 * Math.PI * 2) + 1) / 2);
+  return /* @__PURE__ */ React.createElement(
+    Box,
+    {
+      ref: boxRef,
+      width,
+      height,
+      flexDirection: "column",
+      borderStyle: "round",
+      borderColor,
+      paddingX,
+      paddingY,
+      marginRight,
+      marginBottom,
+      justifyContent,
+      alignItems
+    },
+    children
+  );
+}
+function NekoLoader({ text = "Loading...", animations = true }) {
+  const [tick, setTick] = useState(0);
+  const frames = ["\u280B", "\u2819", "\u2839", "\u2838", "\u283C", "\u2834", "\u2826", "\u2827", "\u2807", "\u280F"];
+  useEffect2(() => {
+    if (!animations) return;
+    const t = setInterval(() => setTick((n) => (n + 1) % frames.length), 90);
+    return () => clearInterval(t);
+  }, [animations]);
+  return /* @__PURE__ */ React.createElement(Box, { flexDirection: "column", alignItems: "center" }, NEKO_ART.map((line, i) => /* @__PURE__ */ React.createElement(Text, { key: i, color: gradientColor(i + tick, 12), bold: true }, line)), /* @__PURE__ */ React.createElement(Text, { color: theme.sakura, bold: true }, animations ? frames[tick] : "\u25C6", " ", text));
+}
+function EqualizerBars({
+  paused = false,
+  animations = true,
+  bars = 14
+}) {
+  const [tick, setTick] = useState(0);
+  const levels = ["\u2581", "\u2582", "\u2583", "\u2584", "\u2585", "\u2586", "\u2587", "\u2588"];
+  useEffect2(() => {
+    if (paused || !animations) return;
+    const t = setInterval(() => setTick((n) => (n + 1) % 32), 110);
+    return () => clearInterval(t);
+  }, [paused, animations]);
+  return /* @__PURE__ */ React.createElement(Text, null, Array.from({ length: bars }, (_, i) => {
+    const idx = paused || !animations ? 1 : Math.floor((Math.sin((tick + i * 2) * 0.55) + 1) * 3.5);
+    return /* @__PURE__ */ React.createElement(Text, { key: i, color: gradientColor(i, bars, SAKURA_GRADIENT), bold: true }, levels[Math.max(0, Math.min(levels.length - 1, idx))], " ");
+  }));
+}
+function ExitSplash({ animations, onDone }) {
+  const [step, setStep] = useState(0);
+  const frames = ["(\u273F\u25E0\u203F\u25E0)\uFF89", "(\u273F\u25E0\u203F\u25E0)\uFF89\uFF9E", "(\uFF89\u25D5\u30EE\u25D5)\uFF89*:\uFF65\uFF9F\u2727"];
+  const onDoneRef = React.useRef(onDone);
+  onDoneRef.current = onDone;
+  useInput(() => {
+    onDoneRef.current();
+  });
+  useEffect2(() => {
+    if (!animations) {
+      const t = setTimeout(() => onDoneRef.current(), 120);
+      return () => clearTimeout(t);
+    }
+    const interval = setInterval(() => {
+      setStep((s) => {
+        if (s >= 4) {
+          clearInterval(interval);
+          setTimeout(() => onDoneRef.current(), 120);
+          return s;
+        }
+        return s + 1;
+      });
+    }, 110);
+    return () => clearInterval(interval);
+  }, [animations]);
+  return /* @__PURE__ */ React.createElement(Box, { flexDirection: "column", alignItems: "center", justifyContent: "center", paddingY: 2 }, /* @__PURE__ */ React.createElement(AnimatedHeroBanner, { animations, showParticles: false }), /* @__PURE__ */ React.createElement(Box, { marginTop: 2, borderStyle: "round", borderColor: theme.sakura, paddingX: 3, paddingY: 1, flexDirection: "column", alignItems: "center" }, /* @__PURE__ */ React.createElement(Text, { color: theme.sakura, bold: true }, frames[step % frames.length], "  Mata ne! See you next episode!"), /* @__PURE__ */ React.createElement(Text, { color: theme.cyan, dimColor: true }, NEKO_MOODS.happy, "  Thanks for watching with NY-CLI")));
+}
+
+// src/tui/hooks/useTerminalSize.ts
 function computeLayout(cols, rows) {
   const safeCols = Math.max(40, cols || 80);
   const safeRows = Math.max(16, rows || 24);
@@ -199,20 +730,22 @@ function computeLayout(cols, rows) {
   };
 }
 function useTerminalSize() {
-  const { stdout } = useStdout();
-  const [size, setSize] = useState(() => ({
-    cols: stdout.columns || 80,
-    rows: stdout.rows || 24
+  const { stdout } = useStdout2();
+  const termOut = stdout;
+  const [size, setSize] = useState2(() => ({
+    cols: termOut.columns || 80,
+    rows: termOut.rows || 24
   }));
-  useEffect(() => {
+  useEffect3(() => {
     let timer = null;
     const onResize = () => {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
         setSize({
-          cols: stdout.columns || 80,
-          rows: stdout.rows || 24
+          cols: termOut.columns || 80,
+          rows: termOut.rows || 24
         });
+        setTimeout(() => artworkRedrawBus.emit("redraw"), 30).unref?.();
       }, 40);
     };
     stdout.on("resize", onResize);
@@ -220,7 +753,7 @@ function useTerminalSize() {
       if (timer) clearTimeout(timer);
       stdout.off("resize", onResize);
     };
-  }, [stdout]);
+  }, [stdout, termOut]);
   return computeLayout(size.cols, size.rows);
 }
 
@@ -520,12 +1053,12 @@ var DEFAULT_CONFIG = {
   downloadDir: "",
   providers: {
     zokoanime: true,
+    miruro: true,
     justanime: true,
     megaplay: true,
     anikoto: true,
     shiro: true,
     shonen: true,
-    allanime: true,
     hianime: true,
     kickassanime: true,
     animeheaven: true,
@@ -615,11 +1148,7 @@ function loadConfigWithSources(options = {}) {
     animations: "default",
     adultFilter: "default",
     downloadDir: "default",
-    providers: {
-      hianime: "default",
-      allanime: "default",
-      vidsrc: "default"
-    }
+    providers: Object.fromEntries(Object.keys(DEFAULT_CONFIG.providers).map((k) => [k, "default"]))
   };
   const pickFileVal = (key) => {
     if (fileContent[key] !== void 0) return { val: fileContent[key], src: "config.json" };
@@ -831,12 +1360,12 @@ var DEFAULT_SETTINGS = {
   downloadDir: "",
   providers: {
     zokoanime: true,
+    miruro: true,
     justanime: true,
     megaplay: true,
     anikoto: true,
     shiro: true,
     shonen: true,
-    allanime: true,
     hianime: true,
     kickassanime: true,
     animeheaven: true,
@@ -3239,455 +3768,11 @@ async function executeDownloadTask(task, settings, onPatch) {
 import React3 from "react";
 import { Box as Box3, Text as Text3 } from "ink";
 
-// src/tui/components/AnimeEffects.tsx
-import { EventEmitter } from "node:events";
-import React, { useEffect as useEffect2, useState as useState2 } from "react";
-import { Box, Text, useInput } from "ink";
-var artworkRedrawBus = new EventEmitter();
-artworkRedrawBus.setMaxListeners(32);
-var sharedAnimBus = new EventEmitter();
-sharedAnimBus.setMaxListeners(64);
-var sharedPhase = 0;
-var sharedTimer = null;
-var sharedSubscribers = 0;
-var pixelPosterCount = 0;
-function registerPixelPoster(active) {
-  if (!active) return () => {
-  };
-  pixelPosterCount++;
-  restartSharedTimerIfRunning();
-  return () => {
-    pixelPosterCount = Math.max(0, pixelPosterCount - 1);
-    restartSharedTimerIfRunning();
-  };
-}
-function startSharedTimer() {
-  if (sharedTimer) return;
-  const intervalMs = pixelPosterCount > 0 ? 420 : 180;
-  sharedTimer = setInterval(() => {
-    sharedPhase = (sharedPhase + 1) % 1200;
-    sharedAnimBus.emit("tick", sharedPhase);
-    if (pixelPosterCount > 0) {
-      setTimeout(() => artworkRedrawBus.emit("redraw"), 48).unref?.();
-    }
-  }, intervalMs);
-  sharedTimer.unref?.();
-}
-function restartSharedTimerIfRunning() {
-  if (!sharedTimer) return;
-  clearInterval(sharedTimer);
-  sharedTimer = null;
-  startSharedTimer();
-}
-function useSharedAnimationPhase(active) {
-  const [phase, setPhase] = useState2(sharedPhase);
-  useEffect2(() => {
-    if (!active) return;
-    sharedSubscribers++;
-    startSharedTimer();
-    const onTick = (p) => setPhase(p);
-    sharedAnimBus.on("tick", onTick);
-    return () => {
-      sharedAnimBus.off("tick", onTick);
-      sharedSubscribers = Math.max(0, sharedSubscribers - 1);
-      if (sharedSubscribers === 0 && sharedTimer) {
-        clearInterval(sharedTimer);
-        sharedTimer = null;
-      }
-    };
-  }, [active]);
-  return phase;
-}
-var SAKURA_GLYPHS = ["\u2726", "\uFF61", "\u22C6", "\xB7", "\u2727", "\xB0"];
-function AnimatedHeroBanner({
-  animations,
-  showParticles = true
-}) {
-  const phase = useSharedAnimationPhase(animations) % 60;
-  return /* @__PURE__ */ React.createElement(Box, { flexDirection: "column", alignItems: "center" }, ASCII_BANNER.map((line, row) => {
-    const leftIdx = (row + Math.floor(phase / 3)) % SAKURA_GLYPHS.length;
-    const rightIdx = (row + 3 + Math.floor(phase / 4)) % SAKURA_GLYPHS.length;
-    const posL = animations ? (row + Math.floor(phase / 4)) % 5 : row % 5;
-    const posR = 4 - posL;
-    const leftTrack = " ".repeat(posL) + SAKURA_GLYPHS[leftIdx] + " ".repeat(5 - posL);
-    const rightTrack = " ".repeat(posR) + SAKURA_GLYPHS[rightIdx] + " ".repeat(5 - posR);
-    const pColorL = gradientColor(row + phase, 60, SAKURA_GRADIENT);
-    const pColorR = gradientColor(row + 20 + phase, 60, SAKURA_GRADIENT);
-    const segSize = 4;
-    const segments = [];
-    for (let col = 0; col < line.length; col += segSize) {
-      const idx = (row * 2 + Math.floor(col / segSize) + Math.floor(phase / 2)) % 24;
-      segments.push({
-        text: line.slice(col, col + segSize),
-        color: gradientColor(idx, 24)
-      });
-    }
-    return /* @__PURE__ */ React.createElement(Box, { key: row, justifyContent: "center" }, showParticles ? /* @__PURE__ */ React.createElement(Text, { color: pColorL, dimColor: row % 2 === 1 }, leftTrack) : null, /* @__PURE__ */ React.createElement(Text, { bold: true }, segments.map((seg, i) => /* @__PURE__ */ React.createElement(Text, { key: i, color: seg.color }, seg.text))), showParticles ? /* @__PURE__ */ React.createElement(Text, { color: pColorR, dimColor: row % 2 === 0 }, rightTrack) : null);
-  }));
-}
-function ShimmerText({
-  text,
-  animations = true
-}) {
-  const rawPhase = useSharedAnimationPhase(animations && !NO_COLOR_MODE && text.length > 0);
-  const offset = text.length > 0 ? rawPhase % text.length : 0;
-  if (!animations || NO_COLOR_MODE) {
-    return /* @__PURE__ */ React.createElement(Text, { color: theme.sakura, bold: true }, text);
-  }
-  return /* @__PURE__ */ React.createElement(Text, null, text.split("").map((ch, idx) => /* @__PURE__ */ React.createElement(
-    Text,
-    {
-      key: idx,
-      color: gradientColor((idx + offset) % Math.max(2, text.length), Math.max(2, text.length), SAKURA_GRADIENT),
-      bold: true
-    },
-    ch
-  )));
-}
-function WaveText({
-  text,
-  animations = true
-}) {
-  const phase = useSharedAnimationPhase(animations && !NO_COLOR_MODE) % 60;
-  if (!animations || NO_COLOR_MODE) {
-    return /* @__PURE__ */ React.createElement(Text, { color: theme.cyan, bold: true }, text);
-  }
-  return /* @__PURE__ */ React.createElement(Text, null, text.split("").map((ch, idx) => /* @__PURE__ */ React.createElement(Text, { key: idx, color: GRADIENT[(idx + phase) % GRADIENT.length], bold: true }, ch)));
-}
-function GlowBox({
-  children,
-  baseColor = "#8B5CF6",
-  glowColor = "#F472B6",
-  active = true,
-  animations = true,
-  width,
-  height,
-  paddingX = 1,
-  paddingY = 0,
-  marginRight,
-  marginBottom,
-  justifyContent,
-  alignItems
-}) {
-  const phase = useSharedAnimationPhase(Boolean(active && animations && !NO_COLOR_MODE)) % 24;
-  const borderColor = NO_COLOR_MODE ? void 0 : !active ? theme.slate : !animations ? baseColor : blendHex(baseColor, glowColor, (Math.sin(phase / 24 * Math.PI * 2) + 1) / 2);
-  return /* @__PURE__ */ React.createElement(
-    Box,
-    {
-      width,
-      height,
-      flexDirection: "column",
-      borderStyle: "round",
-      borderColor,
-      paddingX,
-      paddingY,
-      marginRight,
-      marginBottom,
-      justifyContent,
-      alignItems
-    },
-    children
-  );
-}
-function NekoLoader({ text = "Loading...", animations = true }) {
-  const [tick, setTick] = useState2(0);
-  const frames = ["\u280B", "\u2819", "\u2839", "\u2838", "\u283C", "\u2834", "\u2826", "\u2827", "\u2807", "\u280F"];
-  useEffect2(() => {
-    if (!animations) return;
-    const t = setInterval(() => setTick((n) => (n + 1) % frames.length), 90);
-    return () => clearInterval(t);
-  }, [animations]);
-  return /* @__PURE__ */ React.createElement(Box, { flexDirection: "column", alignItems: "center" }, NEKO_ART.map((line, i) => /* @__PURE__ */ React.createElement(Text, { key: i, color: gradientColor(i + tick, 12), bold: true }, line)), /* @__PURE__ */ React.createElement(Text, { color: theme.sakura, bold: true }, animations ? frames[tick] : "\u25C6", " ", text));
-}
-function EqualizerBars({
-  paused = false,
-  animations = true,
-  bars = 14
-}) {
-  const [tick, setTick] = useState2(0);
-  const levels = ["\u2581", "\u2582", "\u2583", "\u2584", "\u2585", "\u2586", "\u2587", "\u2588"];
-  useEffect2(() => {
-    if (paused || !animations) return;
-    const t = setInterval(() => setTick((n) => (n + 1) % 32), 110);
-    return () => clearInterval(t);
-  }, [paused, animations]);
-  return /* @__PURE__ */ React.createElement(Text, null, Array.from({ length: bars }, (_, i) => {
-    const idx = paused || !animations ? 1 : Math.floor((Math.sin((tick + i * 2) * 0.55) + 1) * 3.5);
-    return /* @__PURE__ */ React.createElement(Text, { key: i, color: gradientColor(i, bars, SAKURA_GRADIENT), bold: true }, levels[Math.max(0, Math.min(levels.length - 1, idx))], " ");
-  }));
-}
-function ExitSplash({ animations, onDone }) {
-  const [step, setStep] = useState2(0);
-  const frames = ["(\u273F\u25E0\u203F\u25E0)\uFF89", "(\u273F\u25E0\u203F\u25E0)\uFF89\uFF9E", "(\uFF89\u25D5\u30EE\u25D5)\uFF89*:\uFF65\uFF9F\u2727"];
-  const onDoneRef = React.useRef(onDone);
-  onDoneRef.current = onDone;
-  useInput(() => {
-    onDoneRef.current();
-  });
-  useEffect2(() => {
-    if (!animations) {
-      const t = setTimeout(() => onDoneRef.current(), 120);
-      return () => clearTimeout(t);
-    }
-    const interval = setInterval(() => {
-      setStep((s) => {
-        if (s >= 4) {
-          clearInterval(interval);
-          setTimeout(() => onDoneRef.current(), 120);
-          return s;
-        }
-        return s + 1;
-      });
-    }, 110);
-    return () => clearInterval(interval);
-  }, [animations]);
-  return /* @__PURE__ */ React.createElement(Box, { flexDirection: "column", alignItems: "center", justifyContent: "center", paddingY: 2 }, /* @__PURE__ */ React.createElement(AnimatedHeroBanner, { animations, showParticles: false }), /* @__PURE__ */ React.createElement(Box, { marginTop: 2, borderStyle: "round", borderColor: theme.sakura, paddingX: 3, paddingY: 1, flexDirection: "column", alignItems: "center" }, /* @__PURE__ */ React.createElement(Text, { color: theme.sakura, bold: true }, frames[step % frames.length], "  Mata ne! See you next episode!"), /* @__PURE__ */ React.createElement(Text, { color: theme.cyan, dimColor: true }, NEKO_MOODS.happy, "  Thanks for watching with NY-CLI")));
-}
-
 // src/tui/components/Clickable.tsx
-import React2, { useRef as useRef2 } from "react";
+import React2, { useRef as useRef3 } from "react";
 import { Box as Box2, Text as Text2 } from "ink";
-
-// src/tui/hooks/useTerminalMouse.ts
-import { EventEmitter as EventEmitter2 } from "node:events";
-import { PassThrough } from "node:stream";
-import { StringDecoder } from "node:string_decoder";
-import { useEffect as useEffect3, useRef } from "react";
-var mouseBus = new EventEmitter2();
-mouseBus.setMaxListeners(64);
-var SGR_MOUSE_RE = /\x1b\[<(\d+);(\d+);(\d+)([Mm])/g;
-var X10_MOUSE_RE = /\x1b\[M([\s\S]{3})/g;
-var TRAILING_SGR_PREFIX_RE = /\x1b(?:\[(?:<(?:[\d;]{0,20})?)?)?$/;
-var TRAILING_X10_PREFIX_RE = /\x1b\[M[\s\S]{0,2}$/;
-function decodeSgrEvent(code, col, row, terminator) {
-  const shift = Boolean(code & 4);
-  const meta = Boolean(code & 8);
-  const ctrl = Boolean(code & 16);
-  if (code & 64) {
-    const dir = code & 3;
-    const type = dir === 0 ? "scrollUp" : dir === 1 ? "scrollDown" : dir === 2 ? "scrollLeft" : "scrollRight";
-    return { type, button: "wheel", col, row, shift, meta, ctrl };
-  }
-  if (code & 32) {
-    return null;
-  }
-  const low = code & 3;
-  const button = low === 0 ? "left" : low === 1 ? "middle" : low === 2 ? "right" : "none";
-  if (button === "none") return null;
-  return {
-    type: terminator === "m" ? "release" : "press",
-    button,
-    col,
-    row,
-    shift,
-    meta,
-    ctrl
-  };
-}
-function extractMouseEvents(chunkText, pending = "") {
-  const combined = pending + chunkText;
-  const events = [];
-  let processable = combined;
-  let nextPending = "";
-  const sgrPrefixMatch = combined.match(TRAILING_SGR_PREFIX_RE);
-  const x10PrefixMatch = combined.match(TRAILING_X10_PREFIX_RE);
-  if (sgrPrefixMatch && sgrPrefixMatch[0].length <= 24) {
-    nextPending = sgrPrefixMatch[0];
-    processable = combined.slice(0, -nextPending.length);
-  } else if (x10PrefixMatch) {
-    nextPending = x10PrefixMatch[0];
-    processable = combined.slice(0, -nextPending.length);
-  }
-  let stripped = processable.replace(SGR_MOUSE_RE, (_full, codeStr, colStr, rowStr, term) => {
-    const ev = decodeSgrEvent(Number(codeStr), Number(colStr), Number(rowStr), term);
-    if (ev) events.push(ev);
-    return "";
-  });
-  stripped = stripped.replace(X10_MOUSE_RE, (_full, payload) => {
-    const cb = payload.charCodeAt(0) - 32;
-    const cx = payload.charCodeAt(1) - 32;
-    const cy = payload.charCodeAt(2) - 32;
-    if (cb >= 0 && cx >= 1 && cy >= 1) {
-      const low = cb & 3;
-      if (cb & 64) {
-        events.push({
-          type: low === 0 ? "scrollUp" : "scrollDown",
-          button: "wheel",
-          col: cx,
-          row: cy,
-          shift: Boolean(cb & 4),
-          meta: Boolean(cb & 8),
-          ctrl: Boolean(cb & 16)
-        });
-      } else if (low === 3) {
-        events.push({
-          type: "release",
-          button: "left",
-          col: cx,
-          row: cy,
-          shift: Boolean(cb & 4),
-          meta: Boolean(cb & 8),
-          ctrl: Boolean(cb & 16)
-        });
-      } else {
-        const button = low === 0 ? "left" : low === 1 ? "middle" : "right";
-        events.push({
-          type: "press",
-          button,
-          col: cx,
-          row: cy,
-          shift: Boolean(cb & 4),
-          meta: Boolean(cb & 8),
-          ctrl: Boolean(cb & 16)
-        });
-      }
-    }
-    return "";
-  });
-  return { keyboardText: stripped, events, nextPending };
-}
-function createMouseFilteredStdin(sourceStdin) {
-  const pass = new PassThrough();
-  const decoder = new StringDecoder("utf8");
-  let pending = "";
-  let flushTimer = null;
-  let cleaned = false;
-  pass.isTTY = Boolean(sourceStdin.isTTY);
-  pass.setRawMode = (mode) => {
-    try {
-      sourceStdin.setRawMode?.(mode);
-    } catch {
-    }
-    return pass;
-  };
-  pass.ref = () => {
-    sourceStdin.ref?.();
-    return pass;
-  };
-  pass.unref = () => {
-    sourceStdin.unref?.();
-    return pass;
-  };
-  const clearFlushTimer = () => {
-    if (flushTimer) {
-      clearTimeout(flushTimer);
-      flushTimer = null;
-    }
-  };
-  const schedulePendingFlush = () => {
-    clearFlushTimer();
-    if (!pending) return;
-    flushTimer = setTimeout(() => {
-      flushTimer = null;
-      if (!pending || cleaned) return;
-      const toFlush = pending;
-      pending = "";
-      pass.write(toFlush);
-    }, 12);
-    flushTimer.unref?.();
-  };
-  const onData = (chunk) => {
-    if (cleaned) return;
-    clearFlushTimer();
-    const text = typeof chunk === "string" ? chunk : decoder.write(chunk);
-    if (!text) return;
-    const { keyboardText, events, nextPending } = extractMouseEvents(text, pending);
-    pending = nextPending;
-    if (keyboardText) {
-      pass.write(keyboardText);
-    }
-    for (const ev of events) {
-      mouseBus.emit("mouse", ev);
-    }
-    if (pending) {
-      schedulePendingFlush();
-    }
-  };
-  const onEnd = () => {
-    clearFlushTimer();
-    const tail = decoder.end();
-    if (pending || tail) {
-      pass.write(pending + tail);
-      pending = "";
-    }
-    pass.end();
-  };
-  sourceStdin.on("data", onData);
-  sourceStdin.on("end", onEnd);
-  const cleanup = () => {
-    if (cleaned) return;
-    cleaned = true;
-    clearFlushTimer();
-    sourceStdin.off("data", onData);
-    sourceStdin.off("end", onEnd);
-  };
-  return {
-    stdin: pass,
-    cleanup
-  };
-}
-function getNodeBounds(node) {
-  if (!node?.yogaNode) return null;
-  let left = 0;
-  let top = 0;
-  let cur = node;
-  while (cur) {
-    if (cur.yogaNode) {
-      left += cur.yogaNode.getComputedLeft() || 0;
-      top += cur.yogaNode.getComputedTop() || 0;
-    }
-    cur = cur.parentNode;
-  }
-  const width = Math.max(0, Math.round(node.yogaNode.getComputedWidth() || 0));
-  const height = Math.max(0, Math.round(node.yogaNode.getComputedHeight() || 0));
-  if (width === 0 || height === 0) return null;
-  const col1 = Math.round(left) + 1;
-  const row1 = Math.round(top) + 1;
-  return {
-    left: col1,
-    top: row1,
-    right: col1 + width - 1,
-    bottom: row1 + height - 1,
-    width,
-    height
-  };
-}
-function isPointInBounds(bounds, col, row) {
-  if (!bounds) return false;
-  return col >= bounds.left && col <= bounds.right && row >= bounds.top && row <= bounds.bottom;
-}
-function useMouse(handler, options = {}) {
-  const isActive = options.isActive ?? true;
-  const handlerRef = useRef(handler);
-  handlerRef.current = handler;
-  useEffect3(() => {
-    if (!isActive) return;
-    const listener = (ev) => handlerRef.current(ev);
-    mouseBus.on("mouse", listener);
-    return () => {
-      mouseBus.off("mouse", listener);
-    };
-  }, [isActive]);
-}
-function useBoxClick(ref, onClick, options = {}) {
-  const isActive = options.isActive ?? true;
-  const onClickRef = useRef(onClick);
-  onClickRef.current = onClick;
-  useMouse(
-    (ev) => {
-      if (ev.type !== "press" || ev.button !== "left") return;
-      const bounds = getNodeBounds(ref.current);
-      if (isPointInBounds(bounds, ev.col, ev.row)) {
-        onClickRef.current(ev);
-      }
-    },
-    { isActive }
-  );
-}
-
-// src/tui/components/Clickable.tsx
 function ClickBox({ onClick, active = true, children, ...boxProps }) {
-  const ref = useRef2(null);
+  const ref = useRef3(null);
   useBoxClick(ref, (ev) => onClick?.(ev), { isActive: Boolean(onClick) && active });
   return /* @__PURE__ */ React2.createElement(Box2, { ref, ...boxProps }, children);
 }
@@ -3699,7 +3784,7 @@ function PillButton({
   dimmed = false,
   bordered = false
 }) {
-  const ref = useRef2(null);
+  const ref = useRef3(null);
   useBoxClick(ref, () => onClick?.(), { isActive: Boolean(onClick) && active });
   if (bordered) {
     return /* @__PURE__ */ React2.createElement(Box2, { ref, borderStyle: "round", borderColor: color, paddingX: 1 }, /* @__PURE__ */ React2.createElement(Text2, { color, bold: !dimmed, dimColor: dimmed }, label));
@@ -3897,8 +3982,8 @@ function HelpOverlay({ width, onClose }) {
 }
 
 // src/tui/components/SelectableList.tsx
-import React7, { useEffect as useEffect5, useRef as useRef3, useState as useState5 } from "react";
-import { Box as Box7, Text as Text7, useInput as useInput4 } from "ink";
+import React7, { useEffect as useEffect5, useRef as useRef4, useState as useState5 } from "react";
+import { Box as Box7, Text as Text7, useInput as useInput4, useStdout as useStdout3 } from "ink";
 var CURSOR_FRAMES = [GLYPHS.cursor, "\u2726", GLYPHS.cursor, "\u2727"];
 function SelectableList({
   items,
@@ -3921,12 +4006,17 @@ function SelectableList({
   animations = true,
   onFilterFocusChange
 }) {
+  const { stdout } = useStdout3();
+  const posterProto = usePixelPosterProtocol();
+  const hasPixelPoster = Boolean(posterProto);
+  const canDirectPaint = posterProto === "kitty" || posterProto === "iterm2";
   const [selectedIndex, setSelectedIndex] = useState5(0);
   const [filterQuery, setFilterQuery] = useState5("");
   const [isFiltering, setIsFiltering] = useState5(false);
-  const pulseTick = useSharedAnimationPhase(animations && focused) % CURSOR_FRAMES.length;
-  const rowRefs = useRef3([]);
-  const containerRef = useRef3(null);
+  const pulseTick = useSharedAnimationPhase(animations && focused && !hasPixelPoster) % CURSOR_FRAMES.length;
+  const rowRefs = useRef4([]);
+  const containerRef = useRef4(null);
+  const relSelectedRef = useRef4(0);
   useEffect5(() => {
     onFilterFocusChange?.(isFiltering && focused);
   }, [isFiltering, focused, onFilterFocusChange]);
@@ -4036,7 +4126,20 @@ function SelectableList({
     { isActive: focused }
   );
   const innerWidth = Math.max(20, width - 4);
-  const activeCursor = animations && focused ? CURSOR_FRAMES[pulseTick] : GLYPHS.cursor;
+  relSelectedRef.current = selectedIndex - startIdx;
+  useEffect5(() => {
+    if (!animations || !focused || !canDirectPaint) return;
+    const fg = theme.sakura ? `\x1B[1m${hexToFgSgr(theme.sakura)}` : "\x1B[1m";
+    return subscribeSharedAnimation((rawPhase) => {
+      if (isOverlayOpen()) return;
+      const rowNode = rowRefs.current[relSelectedRef.current];
+      const bounds = getNodeBounds(rowNode);
+      if (!bounds) return;
+      const glyph = CURSOR_FRAMES[rawPhase % CURSOR_FRAMES.length];
+      paintCellsDirect(stdout, [{ row: bounds.top, col: bounds.left, text: `${fg}${glyph}` }]);
+    }, true);
+  }, [animations, focused, canDirectPaint, stdout]);
+  const activeCursor = animations && focused && !hasPixelPoster ? CURSOR_FRAMES[pulseTick] : GLYPHS.cursor;
   return /* @__PURE__ */ React7.createElement(Box7, { ref: containerRef, width }, /* @__PURE__ */ React7.createElement(
     GlowBox,
     {
@@ -4219,7 +4322,7 @@ function AnimeArtwork({ title, imageUrl, width = 24, height = 11 }) {
   const innerH = Math.max(3, height - 2);
   useEffect6(() => {
     if (!hwProtocol || !imgPath) return;
-    const unreg = registerPixelPoster(true);
+    const unreg = registerPixelPoster(true, hwProtocol);
     const onRedraw = () => setRedrawTick((n) => (n + 1) % 1e4);
     artworkRedrawBus.on("redraw", onRedraw);
     return () => {
@@ -5068,19 +5171,19 @@ function PlayingScreen({
 import fs10 from "node:fs";
 import path7 from "node:path";
 import { execSync } from "node:child_process";
-import React15, { useRef as useRef4, useState as useState11 } from "react";
+import React15, { useRef as useRef5, useState as useState11 } from "react";
 import { Box as Box15, Text as Text14, useInput as useInput8 } from "ink";
 var PLAYERS = ["auto", "mpv", "vlc"];
 var SKIP_MODES = ["off", "chapters", "auto"];
 var A4K_MODES = ["A", "B", "C", "A+A", "B+B", "C+A"];
 var PROVIDER_ITEMS = [
   { key: "zokoanime", label: "ZokoAnime (Tier 1 - HLS)" },
+  { key: "miruro", label: "Miruro (Tier 1 - HLS/Multi-Sub)" },
   { key: "justanime", label: "JustAnime (Tier 1 - HLS)" },
   { key: "megaplay", label: "MegaPlay (Tier 1 - HLS)" },
   { key: "anikoto", label: "AniKoto (Tier 1 - HLS)" },
   { key: "shiro", label: "Shiro (Tier 1 - HLS)" },
   { key: "shonen", label: "Shonen (Tier 1 - HLS/MP4)" },
-  { key: "allanime", label: "AllAnime (Tier 1 - HLS/MP4)" },
   { key: "hianime", label: "HiAnime (Tier 1 - HLS)" },
   { key: "kickassanime", label: "KickAssAnime (Tier 1 - HLS)" },
   { key: "animeheaven", label: "AnimeHeaven (Tier 1 - MP4)" },
@@ -5090,7 +5193,7 @@ function SettingsScreen({ layout, settings, isFocused, onUpdate, onBack }) {
   const [selectedIndex, setSelectedIndex] = useState11(0);
   const [downloading, setDownloading] = useState11(false);
   const [downloadStatus, setDownloadStatus] = useState11("");
-  const rowRefs = useRef4([]);
+  const rowRefs = useRef5([]);
   const anime4kInstalled = isAnime4kInstalled();
   const menuItems = [
     { key: "player", label: "Video Player" },
@@ -5507,15 +5610,15 @@ function App({ version, initialQuery = "" }) {
   const [playingProviders, setPlayingProviders] = useState13([]);
   const [playingProviderIndex, setPlayingProviderIndex] = useState13(0);
   const [playingAttempts, setPlayingAttempts] = useState13([]);
-  const playerProcRef = useRef5(null);
-  const playerTrackerRef = useRef5(null);
-  const playingMetaRef = useRef5(null);
+  const playerProcRef = useRef6(null);
+  const playerTrackerRef = useRef6(null);
+  const playingMetaRef = useRef6(null);
   const [loggedIn, setLoggedIn] = useState13(() => isLoggedIn());
   const [username, setUsername] = useState13(() => getUsername());
   const [userPhotoUrl, setUserPhotoUrl] = useState13(null);
   const [syncMessage, setSyncMessage] = useState13("");
   const [oauthPort, setOauthPort] = useState13(8080);
-  const stopLoginServerRef = useRef5(null);
+  const stopLoginServerRef = useRef6(null);
   const [showPalette, setShowPalette] = useState13(false);
   const [showHelp, setShowHelp] = useState13(false);
   const [showInspectorDrawer, setShowInspectorDrawer] = useState13(false);
@@ -6036,6 +6139,17 @@ function App({ version, initialQuery = "" }) {
     }
   });
   const overlaysActive = showPalette || showHelp;
+  const prevOverlaysRef = useRef6(false);
+  useEffect9(() => {
+    setOverlayOpen(overlaysActive);
+    if (prevOverlaysRef.current && !overlaysActive) {
+      setTimeout(() => artworkRedrawBus.emit("redraw"), 20).unref?.();
+    }
+    prevOverlaysRef.current = overlaysActive;
+    return () => {
+      setOverlayOpen(false);
+    };
+  }, [overlaysActive]);
   const activeDownloads = downloadQueue.filter((t) => t.status === "pending" || t.status === "downloading").length;
   const searchListItems = searchResults.map((a) => ({
     id: a.id,
@@ -6514,7 +6628,7 @@ function App({ version, initialQuery = "" }) {
 var VERSION = "unknown";
 try {
   if (true) {
-    VERSION = "8.1.0";
+    VERSION = "8.2.0";
   } else {
     const pkgPath = path8.join(path8.dirname(fileURLToPath(import.meta.url)), "package.json");
     if (fs.existsSync(pkgPath)) {
@@ -6554,7 +6668,7 @@ if (isMain) {
   };
   const instance = render(
     /* @__PURE__ */ React18.createElement(TerminalInfoProvider, null, /* @__PURE__ */ React18.createElement(App, { version: VERSION, initialQuery })),
-    { stdin: filteredStdin }
+    { stdin: filteredStdin, incrementalRendering: true }
   );
   instance.waitUntilExit().then(() => {
     try {

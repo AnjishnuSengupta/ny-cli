@@ -66,7 +66,7 @@ if (isMain) {
     <TerminalInfoProvider>
       <App version={VERSION} initialQuery={initialQuery} />
     </TerminalInfoProvider>,
-    { stdin: filteredStdin }
+    { stdin: filteredStdin, incrementalRendering: true }
   );
 
   instance.waitUntilExit().then(() => {
