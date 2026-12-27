@@ -19,13 +19,15 @@ if (fs.existsSync(pkgbuildPath)) {
   console.log(`[sync-version] Updated PKGBUILD pkgver=${version}`);
 }
 
-// 2. Update ny-cli.spec: only update Version
-const specPath = path.join(ROOT_DIR, 'ny-cli.spec');
-if (fs.existsSync(specPath)) {
-  let content = fs.readFileSync(specPath, 'utf8');
-  content = content.replace(/^Version:\s+.*$/m, `Version:        ${version}`);
-  fs.writeFileSync(specPath, content, 'utf8');
-  console.log(`[sync-version] Updated ny-cli.spec Version: ${version}`);
+// 2. Update ny-cli.spec & packaging/copr/ny-cli.spec: only update Version
+for (const rel of ['ny-cli.spec', path.join('packaging', 'copr', 'ny-cli.spec')]) {
+  const specPath = path.join(ROOT_DIR, rel);
+  if (fs.existsSync(specPath)) {
+    let content = fs.readFileSync(specPath, 'utf8');
+    content = content.replace(/^Version:\s+.*$/m, `Version:        ${version}`);
+    fs.writeFileSync(specPath, content, 'utf8');
+    console.log(`[sync-version] Updated ${rel} Version: ${version}`);
+  }
 }
 
 // 3. Update debian/changelog: add one new entry at the top, never editing older entries

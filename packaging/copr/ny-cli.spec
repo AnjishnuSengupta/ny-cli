@@ -7,7 +7,7 @@ Summary:        Beautiful terminal anime streaming client with artwork display a
 
 License:        MIT
 URL:            https://github.com/AnjishnuSengupta/ny-cli
-Source0:        %{name}-%{version}.tar.gz
+Source0:        https://github.com/AnjishnuSengupta/ny-cli/archive/v%{version}/%{name}-%{version}.tar.gz
 
 BuildRequires:  nodejs >= 22.0.0
 BuildRequires:  npm

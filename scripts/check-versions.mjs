@@ -17,12 +17,14 @@ if (!pkgverMatch || pkgverMatch[1] !== expected) {
   ok = false;
 }
 
-// ny-cli.spec
-const spec = fs.readFileSync(path.join(ROOT, 'ny-cli.spec'), 'utf8');
-const specMatch = spec.match(/^Version:\s+(.*)$/m);
-if (!specMatch || specMatch[1] !== expected) {
-  console.error(`Version mismatch in ny-cli.spec: found '${specMatch?.[1]}', expected '${expected}'`);
-  ok = false;
+// ny-cli.spec & packaging/copr/ny-cli.spec
+for (const rel of ['ny-cli.spec', path.join('packaging', 'copr', 'ny-cli.spec')]) {
+  const spec = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const specMatch = spec.match(/^Version:\s+(.*)$/m);
+  if (!specMatch || specMatch[1] !== expected) {
+    console.error(`Version mismatch in ${rel}: found '${specMatch?.[1]}', expected '${expected}'`);
+    ok = false;
+  }
 }
 
 // debian/changelog

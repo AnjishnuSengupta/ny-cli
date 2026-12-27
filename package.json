@@ -13,7 +13,7 @@
     "check:bundle": "node scripts/check-bundle.mjs",
     "typecheck": "tsc --noEmit",
     "test": "npm run check:versions && npm run check:bundle && npm run typecheck && node --test tests/*.test.mjs",
-    "version": "node scripts/sync-version.js && npm run build:fallback && node scripts/check-bundle.mjs && git add PKGBUILD ny-cli.spec debian/changelog cli-terminal-fallback.mjs",
+    "version": "node scripts/sync-version.js && npm run build:fallback && node scripts/check-bundle.mjs && git add PKGBUILD ny-cli.spec packaging/copr/ny-cli.spec debian/changelog cli-terminal-fallback.mjs",
     "prepublishOnly": "npm run check:versions && node scripts/check-bundle.mjs",
     "start": "node backend.mjs",
     "cli": "bun cli-terminal.tsx",
