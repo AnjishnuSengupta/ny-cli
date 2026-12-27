@@ -52,6 +52,13 @@ import {
   syncToCloud,
   upsertLocalHistoryFile,
 } from './cloud-sync.mjs';
+import {
+  buildInviteCommand,
+  buildSyncplayArgs,
+  findSyncplayCommand,
+  generateWatchPartyRoom,
+  getSyncplayInstallHint,
+} from './syncplay.mjs';
 
 export const SUBCOMMANDS = [
   'search',
@@ -125,7 +132,7 @@ FLAGS
   -l, --limit <n>     Max results to display
       --json          Emit JSON to stdout`,
 
-  watch: `Resolve and play an anime episode directly in mpv or vlc.
+  watch: `Resolve and play an anime episode in mpv, vlc, or Syncplay (Watch With Friends).
 
 USAGE
   ny-cli watch <query-or-id> [flags]
@@ -133,13 +140,19 @@ USAGE
 EXAMPLES
   ny-cli watch "frieren" -e 1
   ny-cli watch "cowboy bebop" -e 5 --dub --player mpv
+  ny-cli watch "frieren" -e 1 --syncplay
+  ny-cli watch "frieren" -e 1 --syncplay --room nyanime-frieren-ep1-4821 --host syncplay.pl:8999
   ny-cli watch "solo leveling" -e 1 --dry-run --json
 
 FLAGS
   -e, --episode <n>   Episode number (default: 1 or resume)
       --sub           Prefer Japanese audio with subtitles
       --dub           Prefer English dub
-      --player <name> auto|mpv|vlc
+      --player <name> auto|mpv|vlc|syncplay
+      --syncplay      Launch in Syncplay to watch in sync with friends
+      --room <name>   Syncplay room name (auto-generated if omitted)
+      --host <server> Syncplay server host:port (optional; defaults to GUI picker)
+      --name <user>   Syncplay display name (optional)
       --skip <mode>   AniSkip mode: off|chapters|auto
   -n, --dry-run       Resolve stream and print plan without launching player
       --json          Emit JSON to stdout`,
@@ -524,6 +537,7 @@ export async function handleUpdate({ flags, pkgVersion, packageRoot }) {
       deb: 'sudo apt update && sudo apt install --only-upgrade ny-cli',
       homebrew: 'brew upgrade ny-cli',
       scoop: 'scoop update ny-cli',
+      nix: 'nix profile upgrade ny-cli',
     };
     const hint = cmds[channel] || 'Use your system package manager to upgrade ny-cli';
     if (flags.json) {
@@ -1320,7 +1334,19 @@ export async function dispatchSubcommand({ cmd, rest, flags, pkgVersion, package
         });
       }
 
-      const player = resolvePlayerBin(config.player);
+      const useSyncplay = Boolean(flags.syncplay || config.player === 'syncplay');
+      const player = useSyncplay ? 'syncplay' : resolvePlayerBin(config.player);
+      const syncplayBin = useSyncplay ? (findSyncplayCommand() || (flags.dryRun ? 'syncplay' : null)) : null;
+      if (useSyncplay && !syncplayBin) {
+        return emitCliError({
+          code: 'MISSING_SYNCPLAY',
+          message: 'Syncplay is not installed.',
+          remediation: getSyncplayInstallHint(),
+          json: flags.json,
+          color: flags.color,
+        });
+      }
+
       const headers = best.referer ? { Referer: best.referer, Origin: new URL(best.referer).origin } : best.headers;
       const subtitles = sortSubtitleTracks(best.subtitleTracks || streamRes?.subtitleTracks, best.subtitle || streamRes?.subtitle);
       const existingProg = readProgressMap()[`${info.id}:${epNo}`];
@@ -1328,24 +1354,53 @@ export async function dispatchSubcommand({ cmd, rest, flags, pkgVersion, package
       const baseWatchTime = existingProg?.watchTime || existingHist?.watchTime || 0;
       const baseDuration = existingProg?.duration || existingHist?.duration || 0;
       const startTime = shouldResumeAt(baseWatchTime, baseDuration);
-      const trackMpv = player === 'mpv' && !flags.json && !flags.dryRun;
+      const trackMpv = !useSyncplay && player === 'mpv' && !flags.json && !flags.dryRun;
       const ipcSocketPath = trackMpv ? getMpvIpcSocketPath() : '';
 
       let skipArgs = [];
-      if (player === 'mpv' && config.skipMode && config.skipMode !== 'off' && info.malId) {
+      if ((useSyncplay || player === 'mpv') && config.skipMode && config.skipMode !== 'off' && info.malId) {
         try { skipArgs = await getMpvSkipArgs(info.malId, epNo, config.skipMode); } catch {}
       }
-      const playerArgs = buildPlayerCommandArgs(player, best.url, headers, `${title}, Episode ${epNo}`, subtitles, {
+      const basePlayerArgs = buildPlayerCommandArgs(useSyncplay ? 'mpv' : player, best.url, headers, `${title}, Episode ${epNo}`, subtitles, {
         audioType: mode,
         skipArgs,
         startTime,
         ipcSocketPath,
       });
 
+      const syncplayRoom = useSyncplay ? (flags.room || generateWatchPartyRoom(title, epNo)) : '';
+      const syncplayHost = useSyncplay ? (flags.host || config.syncplayHost || '') : '';
+      const syncplayName = useSyncplay ? (flags.name || config.syncplayName || '') : '';
+      const inviteCommand = useSyncplay
+        ? buildInviteCommand({ title, epNo, mode, room: syncplayRoom, host: syncplayHost })
+        : '';
+      const execBin = useSyncplay ? syncplayBin : player;
+      const playerArgs = useSyncplay
+        ? buildSyncplayArgs({ syncplayHost, syncplayRoom, syncplayName, mpvArgs: basePlayerArgs })
+        : basePlayerArgs;
+
       if (flags.dryRun) {
-        const plan = { dryRun: true, anime: title, id: info.id, episode: epNo, mode, player, provider: best.provider, startTime, url: best.url, args: playerArgs };
+        const plan = {
+          dryRun: true,
+          anime: title,
+          id: info.id,
+          episode: epNo,
+          mode,
+          player,
+          binary: execBin,
+          provider: best.provider,
+          startTime,
+          url: best.url,
+          args: playerArgs,
+          ...(useSyncplay ? { room: syncplayRoom, host: syncplayHost || null, inviteCommand } : {}),
+        };
         if (flags.json) writeJsonStdout(plan, flags.fields);
-        else process.stdout.write(`[dry-run] Would launch ${player} for ${sanitizeTerminalText(title)} Ep ${epNo} (${best.provider})${startTime > 0 ? ` at ${formatTimestamp(startTime)}` : ''}\n  ${best.url}\n`);
+        else {
+          process.stdout.write(`[dry-run] Would launch ${player} for ${sanitizeTerminalText(title)} Ep ${epNo} (${best.provider})${startTime > 0 ? ` at ${formatTimestamp(startTime)}` : ''}\n  ${best.url}\n`);
+          if (useSyncplay) {
+            process.stdout.write(`  Room:   ${syncplayRoom}\n  Invite: ${inviteCommand}\n`);
+          }
+        }
         return EXIT_CODES.OK;
       }
 
@@ -1365,8 +1420,19 @@ export async function dispatchSubcommand({ cmd, rest, flags, pkgVersion, package
       upsertLocalHistoryFile(histEntry);
 
       if (flags.json) {
-        writeJsonStdout({ ok: true, anime: title, id: info.id, episode: epNo, mode, player, provider: best.provider, startTime, url: best.url }, flags.fields);
-        const child = spawn(player, playerArgs, { stdio: 'ignore', detached: true });
+        writeJsonStdout({
+          ok: true,
+          anime: title,
+          id: info.id,
+          episode: epNo,
+          mode,
+          player,
+          provider: best.provider,
+          startTime,
+          url: best.url,
+          ...(useSyncplay ? { room: syncplayRoom, host: syncplayHost || null, inviteCommand } : {}),
+        }, flags.fields);
+        const child = spawn(execBin, playerArgs, { stdio: 'ignore', detached: true });
         child.unref();
         if (readAuthState().uid) {
           await syncToCloud(histEntry).catch(() => false);
@@ -1378,9 +1444,12 @@ export async function dispatchSubcommand({ cmd, rest, flags, pkgVersion, package
         `Playing ${sanitizeTerminalText(title)} Episode ${epNo} via ${best.provider || 'stream'} in ${player}` +
         `${startTime > 0 ? ` (resuming at ${formatTimestamp(startTime)})` : ''}...\n`
       );
+      if (useSyncplay) {
+        process.stderr.write(`Watch Party Room: ${syncplayRoom}\nShare with friends: ${inviteCommand}\n`);
+      }
 
       if (!trackMpv) {
-        const child = spawn(player, playerArgs, { stdio: 'ignore', detached: true });
+        const child = spawn(execBin, playerArgs, { stdio: 'ignore', detached: true });
         child.unref();
         if (readAuthState().uid) {
           await syncToCloud(histEntry).catch(() => false);

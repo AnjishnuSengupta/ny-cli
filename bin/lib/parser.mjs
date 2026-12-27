@@ -16,6 +16,9 @@ const VALUE_FLAGS = new Set([
   '--episode', '-e',
   '--episodes',
   '--player',
+  '--room',
+  '--host',
+  '--name',
   '--skip',
   '--genre',
   '--season',
@@ -71,6 +74,10 @@ const KNOWN_FLAGS = new Set([
   '--sub',
   '--dub',
   '--player',
+  '--syncplay',
+  '--room',
+  '--host',
+  '--name',
   '--skip',
   '--genre',
   '--season',
@@ -110,6 +117,10 @@ export function parseArgv(argv = []) {
     episodes: undefined,
     audioMode: undefined, // 'sub' | 'dub'
     player: undefined,
+    syncplay: false,
+    room: undefined,
+    host: undefined,
+    name: undefined,
     skip: undefined,
     genre: undefined,
     season: undefined,
@@ -164,6 +175,10 @@ export function parseArgv(argv = []) {
       case '--episode': flags.episode = String(val); break;
       case '--episodes': flags.episodes = String(val); break;
       case '--player': flags.player = String(val); break;
+      case '--syncplay': flags.syncplay = true; break;
+      case '--room': flags.room = String(val); break;
+      case '--host': flags.host = String(val); break;
+      case '--name': flags.name = String(val); break;
       case '--skip': flags.skip = String(val); break;
       case '--genre': flags.genre = String(val); break;
       case '--season': flags.season = String(val); break;

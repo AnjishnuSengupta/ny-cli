@@ -76,7 +76,9 @@ export interface AnimeInfo {
 }
 
 export interface Settings {
-  player: 'auto' | 'mpv' | 'vlc';
+  player: 'auto' | 'mpv' | 'vlc' | 'syncplay';
+  syncplayHost?: string;
+  syncplayName?: string;
   skipMode: 'off' | 'chapters' | 'auto';
   anime4k: boolean;
   anime4kMode: 'A' | 'B' | 'C' | 'A+A' | 'B+B' | 'C+A';

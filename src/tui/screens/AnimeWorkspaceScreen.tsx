@@ -28,6 +28,7 @@ interface AnimeWorkspaceScreenProps {
   isFocused: boolean;
   onToggleAudio: () => void;
   onPlayEpisode: (ep: { id?: string; episodeId?: string; number: number; label: string }) => void;
+  onWatchParty?: (ep: { id?: string; episodeId?: string; number: number; label: string }) => void;
   onDownloadEpisode: (ep: { id?: string; episodeId?: string; number: number; label: string }) => void;
   onDownloadAll: (eps: Array<{ id?: string; episodeId?: string; number: number; label: string }>) => void;
   onToggleMyList: () => void;
@@ -45,6 +46,7 @@ export function AnimeWorkspaceScreen({
   isFocused,
   onToggleAudio,
   onPlayEpisode,
+  onWatchParty,
   onDownloadEpisode,
   onDownloadAll,
   onToggleMyList,
@@ -268,6 +270,16 @@ export function AnimeWorkspaceScreen({
               <PillButton label="▶ Trailer" color={theme.cyan} onClick={onPlayTrailer} active={isFocused} />
             </Box>
           ) : null}
+          {onWatchParty && cleanEps[0] ? (
+            <Box marginRight={1}>
+              <PillButton
+                label="Watch Party"
+                color={theme.mint}
+                onClick={() => onWatchParty({ ...cleanEps[0], label: `Episode ${cleanEps[0].number}` })}
+                active={isFocused}
+              />
+            </Box>
+          ) : null}
           <PillButton
             label="⬇ All"
             color={theme.violet}
@@ -298,11 +310,18 @@ export function AnimeWorkspaceScreen({
             number: item.number || 1,
             label: item.label,
           });
+        } else if (act === 'f' && onWatchParty) {
+          onWatchParty({
+            id: item.id,
+            episodeId: item.episodeId,
+            number: item.number || 1,
+            label: item.label,
+          });
         }
       }}
       onBack={onBack}
       title={`${GLYPHS.play} Episodes (${audioType.toUpperCase()} · ${episodeItems.length})`}
-      subtitle="Click or Enter: play · d: download · /: jump"
+      subtitle="Click/Enter: play · f: watch party · d: download · /: jump"
       accentColor={theme.cyan}
       width={epWidth}
       maxRows={isSplit ? Math.min(14, layout.listRows) : Math.max(5, layout.listRows - 7)}

@@ -42,7 +42,9 @@ export function loadAppSettings(): Settings {
   try {
     const cfg = loadConfig({ reload: true });
     return {
-      player: (['auto', 'mpv', 'vlc'].includes(cfg.player) ? cfg.player : 'auto') as Settings['player'],
+      player: (['auto', 'mpv', 'vlc', 'syncplay'].includes(cfg.player) ? cfg.player : 'auto') as Settings['player'],
+      syncplayHost: cfg.syncplayHost || '',
+      syncplayName: cfg.syncplayName || '',
       skipMode: (['off', 'chapters', 'auto'].includes(cfg.skipMode) ? cfg.skipMode : 'off') as Settings['skipMode'],
       anime4k: Boolean(cfg.anime4k),
       anime4kMode: (['A', 'B', 'C', 'A+A', 'B+B', 'C+A'].includes(cfg.anime4kMode) ? cfg.anime4kMode : 'A') as Settings['anime4kMode'],
@@ -62,6 +64,8 @@ export function saveAppSettings(next: Settings): void {
   try {
     saveConfig({
       player: next.player,
+      syncplayHost: next.syncplayHost ?? '',
+      syncplayName: next.syncplayName ?? '',
       skipMode: next.skipMode,
       anime4k: next.anime4k,
       anime4kMode: next.anime4kMode,

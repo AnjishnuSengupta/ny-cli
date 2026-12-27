@@ -178,7 +178,7 @@ export function SelectableList({
       } else if (key.escape || input === 'b' || key.leftArrow) {
         if (filterQuery) setFilterQuery('');
         else onBack?.();
-      } else if (onAction && ['d', 'a', 'A', 'm', 'n', 'p', 's', 'r', 't', 'w', ' '].includes(input)) {
+      } else if (onAction && ['d', 'f', 'a', 'A', 'm', 'n', 'p', 's', 'r', 't', 'w', ' '].includes(input)) {
         const current = filteredItems[selectedIndex];
         if (current) onAction(input, current);
       } else if (showNumbers && /^[1-9]$/.test(input)) {

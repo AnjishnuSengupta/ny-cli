@@ -113,7 +113,7 @@ function getFooterHints(screen: ScreenId, mode: 'wide' | 'medium' | 'compact'): 
     case 'browse-results':
       return `Click/Enter: open · n/p: page · s: sort · m: save${compactExtra} · Esc/b: back`;
     case 'anime-workspace':
-      return `Click/Enter: play · d: download · A: dl all · a: sub/dub · m: save · Esc/b: back`;
+      return `Click/Enter: play · f: watch party · d: download · A: dl all · a: sub/dub · Esc/b: back`;
     case 'playing':
       return `Click/Enter: control · Esc/b: back to episodes · q quit`;
     case 'downloads':
@@ -401,7 +401,7 @@ export function App({ version, initialQuery = '' }: AppProps) {
       ep: { id?: string; episodeId?: string; number: number },
       overrideInfo?: AnimeInfo | null,
       overrideMode?: 'sub' | 'dub',
-      playOpts?: { startTime?: number; forceRestart?: boolean }
+      playOpts?: { startTime?: number; forceRestart?: boolean; watchParty?: boolean }
     ) => {
       const info = overrideInfo ?? animeInfo;
       const mode = overrideMode ?? audioType;
@@ -480,6 +480,7 @@ export function App({ version, initialQuery = '' }: AppProps) {
           startTime,
           initialWatchTime: startTime > 0 ? startTime : baseWatchTime,
           initialDuration: baseDuration,
+          watchParty: playOpts?.watchParty,
           onProcess: (p) => { playerProcRef.current = p; },
           onTracker: (t) => { playerTrackerRef.current = t; },
           onProgress: (st) => {
@@ -1033,6 +1034,7 @@ export function App({ version, initialQuery = '' }: AppProps) {
               isFocused={!overlaysActive}
               onToggleAudio={() => setAudioType((a) => (a === 'sub' ? 'dub' : 'sub'))}
               onPlayEpisode={(ep) => playEpisode(ep)}
+              onWatchParty={(ep) => playEpisode(ep, animeInfo, audioType, { watchParty: true })}
               onDownloadEpisode={(ep) => enqueueDownloads([ep])}
               onDownloadAll={(eps) => enqueueDownloads(eps)}
               onToggleMyList={() => {

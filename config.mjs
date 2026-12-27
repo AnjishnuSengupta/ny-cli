@@ -4,7 +4,7 @@ import path from 'node:path';
 import { configFile, settingsFile, ensureDirs, ensureSecureFiles } from './paths.mjs';
 
 export const VALID_DNS_MODES = ['system', 'cloudflare-udp', 'cloudflare-doh'];
-export const VALID_PLAYERS = ['auto', 'mpv', 'vlc'];
+export const VALID_PLAYERS = ['auto', 'mpv', 'vlc', 'syncplay'];
 export const VALID_SKIP_MODES = ['off', 'chapters', 'auto'];
 export const VALID_ANIME4K_MODES = ['A', 'B', 'C', 'A+A', 'B+B', 'C+A'];
 
@@ -13,6 +13,8 @@ export const DEFAULT_CONFIG = {
   proxyUrl: '',
   dns: 'cloudflare-doh',
   player: 'auto',
+  syncplayHost: '',
+  syncplayName: '',
   skipMode: 'off',
   anime4k: false,
   anime4kMode: 'A',
@@ -124,6 +126,8 @@ export function loadConfigWithSources(options = {}) {
     proxyUrl: 'default',
     dns: 'default',
     player: 'default',
+    syncplayHost: 'default',
+    syncplayName: 'default',
     skipMode: 'default',
     anime4k: 'default',
     anime4kMode: 'default',
@@ -409,7 +413,9 @@ export function setConfigKey(key, rawValue) {
       return saveConfig({ [key]: valStr });
     }
     case 'downloadDir':
-      return saveConfig({ downloadDir: valStr });
+    case 'syncplayHost':
+    case 'syncplayName':
+      return saveConfig({ [key]: valStr });
     default: {
       if (key.startsWith('providers.')) {
         const prov = key.slice('providers.'.length);

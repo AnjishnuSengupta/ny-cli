@@ -1037,7 +1037,7 @@ import fs2 from "node:fs";
 import os2 from "node:os";
 import path2 from "node:path";
 var VALID_DNS_MODES = ["system", "cloudflare-udp", "cloudflare-doh"];
-var VALID_PLAYERS = ["auto", "mpv", "vlc"];
+var VALID_PLAYERS = ["auto", "mpv", "vlc", "syncplay"];
 var VALID_SKIP_MODES = ["off", "chapters", "auto"];
 var VALID_ANIME4K_MODES = ["A", "B", "C", "A+A", "B+B", "C+A"];
 var DEFAULT_CONFIG = {
@@ -1045,6 +1045,8 @@ var DEFAULT_CONFIG = {
   proxyUrl: "",
   dns: "cloudflare-doh",
   player: "auto",
+  syncplayHost: "",
+  syncplayName: "",
   skipMode: "off",
   anime4k: false,
   anime4kMode: "A",
@@ -1142,6 +1144,8 @@ function loadConfigWithSources(options = {}) {
     proxyUrl: "default",
     dns: "default",
     player: "default",
+    syncplayHost: "default",
+    syncplayName: "default",
     skipMode: "default",
     anime4k: "default",
     anime4kMode: "default",
@@ -1376,7 +1380,9 @@ function loadAppSettings() {
   try {
     const cfg = loadConfig({ reload: true });
     return {
-      player: ["auto", "mpv", "vlc"].includes(cfg.player) ? cfg.player : "auto",
+      player: ["auto", "mpv", "vlc", "syncplay"].includes(cfg.player) ? cfg.player : "auto",
+      syncplayHost: cfg.syncplayHost || "",
+      syncplayName: cfg.syncplayName || "",
       skipMode: ["off", "chapters", "auto"].includes(cfg.skipMode) ? cfg.skipMode : "off",
       anime4k: Boolean(cfg.anime4k),
       anime4kMode: ["A", "B", "C", "A+A", "B+B", "C+A"].includes(cfg.anime4kMode) ? cfg.anime4kMode : "A",
@@ -1395,6 +1401,8 @@ function saveAppSettings(next) {
   try {
     saveConfig({
       player: next.player,
+      syncplayHost: next.syncplayHost ?? "",
+      syncplayName: next.syncplayName ?? "",
       skipMode: next.skipMode,
       anime4k: next.anime4k,
       anime4kMode: next.anime4kMode,
@@ -2967,9 +2975,9 @@ function startOAuthLoopbackServer2(callbacks) {
 }
 
 // src/services/player.ts
-import fs7 from "node:fs";
-import os5 from "node:os";
-import { spawn as spawn2, spawnSync as spawnSync2 } from "node:child_process";
+import fs8 from "node:fs";
+import os6 from "node:os";
+import { spawn as spawn2, spawnSync as spawnSync3 } from "node:child_process";
 
 // skip.mjs
 import fs6 from "node:fs";
@@ -3099,11 +3107,91 @@ async function getMpvSkipArgs(malId, episodeNumber, skipMode, options = {}) {
   }
 }
 
+// bin/lib/syncplay.mjs
+import fs7 from "node:fs";
+import os5 from "node:os";
+import { spawnSync as spawnSync2 } from "node:child_process";
+function commandExists(cmd) {
+  try {
+    const checker = os5.platform() === "win32" ? "where" : "which";
+    const res = spawnSync2(checker, [cmd], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    if (res.status === 0 && res.stdout.trim()) {
+      return res.stdout.trim().split(/\r?\n/)[0].trim();
+    }
+  } catch {
+  }
+  return null;
+}
+function findSyncplayCommand() {
+  const plat = os5.platform();
+  if (plat === "win32") {
+    const onPath = commandExists("syncplay.exe") || commandExists("syncplay");
+    if (onPath) return onPath;
+    for (const candidate of [
+      "C:\\Program Files (x86)\\Syncplay\\Syncplay.exe",
+      "C:\\Program Files\\Syncplay\\Syncplay.exe"
+    ]) {
+      if (fs7.existsSync(candidate)) return candidate;
+    }
+    return null;
+  }
+  if (plat === "darwin") {
+    const onPath = commandExists("syncplay");
+    if (onPath) return onPath;
+    const appBin = "/Applications/Syncplay.app/Contents/MacOS/syncplay";
+    if (fs7.existsSync(appBin)) return appBin;
+    return null;
+  }
+  return commandExists("syncplay");
+}
+function getSyncplayInstallHint() {
+  const plat = os5.platform();
+  if (plat === "darwin") return "Install Syncplay with: brew install --cask syncplay";
+  if (plat === "win32") return "Install Syncplay with: winget install Syncplay.Syncplay (or https://syncplay.pl/download/)";
+  if (fs7.existsSync("/etc/fedora-release")) return "Install Syncplay with: sudo dnf install syncplay";
+  if (fs7.existsSync("/etc/arch-release")) return "Install Syncplay with: sudo pacman -S syncplay";
+  if (fs7.existsSync("/etc/debian_version")) return "Install Syncplay with: sudo apt install syncplay";
+  return "Install Syncplay from your package manager or https://syncplay.pl/download/";
+}
+function generateWatchPartyRoom(title, epNo = 1) {
+  const slug = String(title || "anime").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 18) || "anime";
+  const ep = Math.max(1, parseInt(String(epNo), 10) || 1);
+  const rand = String(Math.floor(1e3 + Math.random() * 9e3));
+  return `nyanime-${slug}-ep${ep}-${rand}`.slice(0, 40);
+}
+function buildInviteCommand({ title, epNo = 1, mode = "sub", room, host = "" }) {
+  const safeTitle = String(title || "anime").replace(/"/g, '\\"');
+  const ep = Math.max(1, parseInt(String(epNo), 10) || 1);
+  const parts = [`ny-cli watch "${safeTitle}" -e ${ep}`];
+  if (mode === "dub") parts.push("--dub");
+  parts.push("--syncplay");
+  if (room) parts.push(`--room ${room}`);
+  if (host) parts.push(`--host ${host}`);
+  return parts.join(" ");
+}
+function buildSyncplayArgs({
+  syncplayHost = "",
+  syncplayRoom = "",
+  syncplayName = "",
+  mpvArgs = [],
+  mpvPath = "",
+  noGui = false
+}) {
+  const args = [];
+  if (syncplayHost) args.push("--host", String(syncplayHost).trim());
+  if (syncplayRoom) args.push("--room", String(syncplayRoom).trim());
+  if (syncplayName) args.push("--name", String(syncplayName).trim());
+  if (mpvPath) args.push("--player-path", String(mpvPath).trim());
+  if (noGui || syncplayHost && syncplayRoom) args.push("--no-gui");
+  args.push("--", ...mpvArgs);
+  return args;
+}
+
 // src/services/player.ts
 function getPlayerCommand() {
   for (const cmd of ["mpv", "vlc", "iina"]) {
     try {
-      const result = spawnSync2("which", [cmd], { encoding: "utf8" });
+      const result = spawnSync3("which", [cmd], { encoding: "utf8" });
       if (result.status === 0 && result.stdout.trim()) return cmd;
     } catch {
     }
@@ -3116,8 +3204,8 @@ function resolvePlayerCommand(settings) {
 }
 function isWebTorrentAvailable() {
   try {
-    const bin = os5.platform() === "win32" ? "webtorrent.cmd" : "webtorrent";
-    const res = spawnSync2(bin, ["--version"], { stdio: "ignore" });
+    const bin = os6.platform() === "win32" ? "webtorrent.cmd" : "webtorrent";
+    const res = spawnSync3(bin, ["--version"], { stdio: "ignore" });
     return res.status === 0;
   } catch {
     return false;
@@ -3228,8 +3316,8 @@ async function stopActivePlayback(tracker, proc) {
 function stopChildProcess(proc) {
   if (!proc?.pid) return;
   try {
-    if (os5.platform() === "win32") {
-      spawnSync2("taskkill", ["/PID", String(proc.pid), "/T", "/F"], { stdio: "ignore" });
+    if (os6.platform() === "win32") {
+      spawnSync3("taskkill", ["/PID", String(proc.pid), "/T", "/F"], { stdio: "ignore" });
     } else {
       process.kill(proc.pid, "SIGKILL");
     }
@@ -3247,9 +3335,9 @@ async function resolveEpisodeProviders(opts) {
   const year = animeInfo?.year || "";
   const providers = [];
   const localFile = getLocalEpisodePath(animeTitle, epNo, settings);
-  if (fs7.existsSync(localFile)) {
+  if (fs8.existsSync(localFile)) {
     const localVtt = localFile.replace(/\.mp4$/i, ".vtt");
-    const localSubs = fs7.existsSync(localVtt) ? [{ src: localVtt, label: "English", lang: "en", default: true }] : [];
+    const localSubs = fs8.existsSync(localVtt) ? [{ src: localVtt, label: "English", lang: "en", default: true }] : [];
     providers.push({
       name: "Local File (Downloaded)",
       type: "direct",
@@ -3334,6 +3422,7 @@ async function launchProviderPlayback(opts) {
     startTime,
     initialWatchTime,
     initialDuration,
+    watchParty,
     onProcess,
     onTracker,
     onProgress,
@@ -3341,7 +3430,8 @@ async function launchProviderPlayback(opts) {
     onProviderSwitch,
     onStatus
   } = opts;
-  const cmd = resolvePlayerCommand(settings);
+  const useSyncplay = Boolean(watchParty || settings.player === "syncplay");
+  const cmd = useSyncplay ? "mpv" : resolvePlayerCommand(settings);
   const tryNext = (reason) => {
     const nextIdx = providerIndex + 1;
     if (nextIdx < providerList.length) {
@@ -3360,7 +3450,7 @@ async function launchProviderPlayback(opts) {
       return;
     }
     onStatus(`Starting ${provider.name}...`, "success", false);
-    const wtCmd = os5.platform() === "win32" ? "webtorrent.cmd" : "webtorrent";
+    const wtCmd = os6.platform() === "win32" ? "webtorrent.cmd" : "webtorrent";
     const playerFlag = cmd === "vlc" ? "--vlc" : "--mpv";
     const proc2 = spawn2(wtCmd, [provider.magnet || provider.url, playerFlag], { stdio: "ignore", detached: true, shell: false });
     onProcess(proc2);
@@ -3386,7 +3476,11 @@ async function launchProviderPlayback(opts) {
     }
     return;
   }
-  onStatus(`Starting ${provider.name} in ${cmd.toUpperCase()}...`, "success", false);
+  const syncplayBin = useSyncplay ? findSyncplayCommand() : null;
+  if (useSyncplay && !syncplayBin) {
+    onStatus(`Syncplay not installed. ${getSyncplayInstallHint()}`, "error", false);
+    return;
+  }
   let skipArgs = [];
   if (cmd === "mpv" && settings.skipMode && settings.skipMode !== "off" && malId) {
     try {
@@ -3394,9 +3488,9 @@ async function launchProviderPlayback(opts) {
     } catch {
     }
   }
-  const ipcSocketPath = cmd === "mpv" ? getMpvIpcSocketPath() : void 0;
+  const ipcSocketPath = !useSyncplay && cmd === "mpv" ? getMpvIpcSocketPath() : void 0;
   const subInput = provider.subtitles?.length ? provider.subtitles : provider.subtitle;
-  const args = buildPlayerArgs(cmd, provider.url, provider.headers, `${animeTitle}, Episode ${epNo}`, subInput, {
+  const mpvArgs = buildPlayerArgs(cmd, provider.url, provider.headers, `${animeTitle}, Episode ${epNo}`, subInput, {
     audioType: mode,
     skipArgs,
     anime4k: settings.anime4k,
@@ -3404,7 +3498,24 @@ async function launchProviderPlayback(opts) {
     startTime,
     ipcSocketPath
   });
-  const proc = spawn2(cmd, args, { stdio: "ignore" });
+  let execBin = cmd;
+  let args = mpvArgs;
+  if (useSyncplay && syncplayBin) {
+    const room = generateWatchPartyRoom(animeTitle, epNo);
+    const host = settings.syncplayHost || "";
+    const invite = buildInviteCommand({ title: animeTitle, epNo, mode, room, host });
+    execBin = syncplayBin;
+    args = buildSyncplayArgs({
+      syncplayHost: host,
+      syncplayRoom: room,
+      syncplayName: settings.syncplayName || "",
+      mpvArgs
+    });
+    onStatus(`Watch Party room ${room} | ${invite}`, "success", false);
+  } else {
+    onStatus(`Starting ${provider.name} in ${cmd.toUpperCase()}...`, "success", false);
+  }
+  const proc = spawn2(execBin, args, { stdio: "ignore" });
   onProcess(proc);
   let fiveSecPassed = false;
   let fallingBack = false;
@@ -3471,13 +3582,13 @@ function launchTrailer(animeInfo, settings) {
 }
 
 // src/services/downloader.ts
-import fs8 from "node:fs";
-import os6 from "node:os";
+import fs9 from "node:fs";
+import os7 from "node:os";
 import path6 from "node:path";
-import { spawn as spawn3, spawnSync as spawnSync3 } from "node:child_process";
+import { spawn as spawn3, spawnSync as spawnSync4 } from "node:child_process";
 function hasTool(cmd, flag = "--version") {
   try {
-    return spawnSync3(cmd, [flag], { stdio: "pipe" }).status === 0;
+    return spawnSync4(cmd, [flag], { stdio: "pipe" }).status === 0;
   } catch {
     return false;
   }
@@ -3541,9 +3652,9 @@ async function executeDownloadTask(task, settings, onPatch) {
         onPatch({ status: "error", message: "WebTorrent CLI not installed (npm install -g webtorrent-cli)." });
         return;
       }
-      if (!fs8.existsSync(outDir)) fs8.mkdirSync(outDir, { recursive: true });
+      if (!fs9.existsSync(outDir)) fs9.mkdirSync(outDir, { recursive: true });
       onPatch({ message: "Downloading Torrent..." });
-      const wtCmd = os6.platform() === "win32" ? "webtorrent.cmd" : "webtorrent";
+      const wtCmd = os7.platform() === "win32" ? "webtorrent.cmd" : "webtorrent";
       const wtProcess = spawn3(wtCmd, ["download", magnetLink, "-o", outDir], { shell: false });
       let lastProgress = -1;
       let finished = false;
@@ -3616,7 +3727,7 @@ async function executeDownloadTask(task, settings, onPatch) {
       onPatch({ status: "error", message: "Install ffmpeg or yt-dlp to download streams." });
       return;
     }
-    if (!fs8.existsSync(outDir)) fs8.mkdirSync(outDir, { recursive: true });
+    if (!fs9.existsSync(outDir)) fs9.mkdirSync(outDir, { recursive: true });
     const filename = path6.join(outDir, `${safeTitle}_Ep${task.episodeNumber}.mp4`);
     let subFilename = "";
     if (subUrl) {
@@ -3630,7 +3741,7 @@ async function executeDownloadTask(task, settings, onPatch) {
           const vttContent = await subRes.text();
           if (vttContent && (vttContent.includes("WEBVTT") || vttContent.includes("-->"))) {
             subFilename = path6.join(outDir, `${safeTitle}_Ep${task.episodeNumber}.vtt`);
-            fs8.writeFileSync(subFilename, vttContent, "utf8");
+            fs9.writeFileSync(subFilename, vttContent, "utf8");
           }
         }
       } catch {
@@ -3657,7 +3768,7 @@ async function executeDownloadTask(task, settings, onPatch) {
         customHeaders += "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36\r\n";
       }
       ffmpegArgs.push("-headers", customHeaders);
-      if (subFilename && fs8.existsSync(subFilename)) {
+      if (subFilename && fs9.existsSync(subFilename)) {
         ffmpegArgs.push(
           "-i",
           streamUrl,
@@ -4112,7 +4223,7 @@ function SelectableList({
       } else if (key.escape || input === "b" || key.leftArrow) {
         if (filterQuery) setFilterQuery("");
         else onBack?.();
-      } else if (onAction && ["d", "a", "A", "m", "n", "p", "s", "r", "t", "w", " "].includes(input)) {
+      } else if (onAction && ["d", "f", "a", "A", "m", "n", "p", "s", "r", "t", "w", " "].includes(input)) {
         const current = filteredItems[selectedIndex];
         if (current) onAction(input, current);
       } else if (showNumbers && /^[1-9]$/.test(input)) {
@@ -4186,7 +4297,7 @@ import React9 from "react";
 import { Box as Box9, Text as Text9 } from "ink";
 
 // src/tui/components/AnimeArtwork.tsx
-import fs9 from "node:fs";
+import fs10 from "node:fs";
 import { createRequire } from "node:module";
 import React8, { useContext, useEffect as useEffect6, useState as useState6 } from "react";
 import { Box as Box8, Text as Text8 } from "ink";
@@ -4335,11 +4446,11 @@ function AnimeArtwork({ title, imageUrl, width = 24, height = 11 }) {
     async function loadFromUrl(url) {
       const cached = getArtworkCachePath(url);
       let buf = null;
-      if (fs9.existsSync(cached)) {
+      if (fs10.existsSync(cached)) {
         try {
-          const existing = fs9.readFileSync(cached);
+          const existing = fs10.readFileSync(cached);
           if (isValidImageBuffer(existing)) buf = existing;
-          else fs9.unlinkSync(cached);
+          else fs10.unlinkSync(cached);
         } catch {
         }
       }
@@ -4347,7 +4458,7 @@ function AnimeArtwork({ title, imageUrl, width = 24, height = 11 }) {
         buf = await fetchImageBuffer(url);
         if (!buf) return false;
         try {
-          fs9.writeFileSync(cached, buf);
+          fs10.writeFileSync(cached, buf);
         } catch {
         }
       }
@@ -4909,6 +5020,7 @@ function AnimeWorkspaceScreen({
   isFocused,
   onToggleAudio,
   onPlayEpisode,
+  onWatchParty,
   onDownloadEpisode,
   onDownloadAll,
   onToggleMyList,
@@ -5063,7 +5175,15 @@ function AnimeWorkspaceScreen({
         onClick: onToggleMyList,
         active: isFocused
       }
-    ))), /* @__PURE__ */ React13.createElement(Box13, null, animeInfo.trailer?.id || animeInfo.trailer?.url ? /* @__PURE__ */ React13.createElement(Box13, { marginRight: 1 }, /* @__PURE__ */ React13.createElement(PillButton, { label: "\u25B6 Trailer", color: theme.cyan, onClick: onPlayTrailer, active: isFocused })) : null, /* @__PURE__ */ React13.createElement(
+    ))), /* @__PURE__ */ React13.createElement(Box13, null, animeInfo.trailer?.id || animeInfo.trailer?.url ? /* @__PURE__ */ React13.createElement(Box13, { marginRight: 1 }, /* @__PURE__ */ React13.createElement(PillButton, { label: "\u25B6 Trailer", color: theme.cyan, onClick: onPlayTrailer, active: isFocused })) : null, onWatchParty && cleanEps[0] ? /* @__PURE__ */ React13.createElement(Box13, { marginRight: 1 }, /* @__PURE__ */ React13.createElement(
+      PillButton,
+      {
+        label: "Watch Party",
+        color: theme.mint,
+        onClick: () => onWatchParty({ ...cleanEps[0], label: `Episode ${cleanEps[0].number}` }),
+        active: isFocused
+      }
+    )) : null, /* @__PURE__ */ React13.createElement(
       PillButton,
       {
         label: "\u2B07 All",
@@ -5091,11 +5211,18 @@ function AnimeWorkspaceScreen({
             number: item.number || 1,
             label: item.label
           });
+        } else if (act === "f" && onWatchParty) {
+          onWatchParty({
+            id: item.id,
+            episodeId: item.episodeId,
+            number: item.number || 1,
+            label: item.label
+          });
         }
       },
       onBack,
       title: `${GLYPHS.play} Episodes (${audioType.toUpperCase()} \xB7 ${episodeItems.length})`,
-      subtitle: "Click or Enter: play \xB7 d: download \xB7 /: jump",
+      subtitle: "Click/Enter: play \xB7 f: watch party \xB7 d: download \xB7 /: jump",
       accentColor: theme.cyan,
       width: epWidth,
       maxRows: isSplit ? Math.min(14, layout.listRows) : Math.max(5, layout.listRows - 7),
@@ -5168,12 +5295,12 @@ function PlayingScreen({
 }
 
 // src/tui/screens/SettingsScreen.tsx
-import fs10 from "node:fs";
+import fs11 from "node:fs";
 import path7 from "node:path";
 import { execSync } from "node:child_process";
 import React15, { useRef as useRef5, useState as useState11 } from "react";
 import { Box as Box15, Text as Text14, useInput as useInput8 } from "ink";
-var PLAYERS = ["auto", "mpv", "vlc"];
+var PLAYERS = ["auto", "mpv", "vlc", "syncplay"];
 var SKIP_MODES = ["off", "chapters", "auto"];
 var A4K_MODES = ["A", "B", "C", "A+A", "B+B", "C+A"];
 var PROVIDER_ITEMS = [
@@ -5213,7 +5340,7 @@ function SettingsScreen({ layout, settings, isFocused, onUpdate, onBack }) {
       const zipPath = path7.join(anime4kDir, "Anime4K.zip");
       execSync(`curl -sL "${url}" -o "${zipPath}"`, { stdio: "pipe" });
       execSync(`cd "${anime4kDir}" && unzip -o Anime4K.zip && mv Anime4K_v4.0/* . 2>/dev/null || true`, { stdio: "pipe" });
-      if (fs10.existsSync(zipPath)) fs10.unlinkSync(zipPath);
+      if (fs11.existsSync(zipPath)) fs11.unlinkSync(zipPath);
       setDownloadStatus("\u2713 Anime4K shaders installed!");
       setTimeout(() => setDownloadStatus(""), 3e3);
     } catch (err) {
@@ -5531,7 +5658,7 @@ function getFooterHints(screen, mode) {
     case "browse-results":
       return `Click/Enter: open \xB7 n/p: page \xB7 s: sort \xB7 m: save${compactExtra} \xB7 Esc/b: back`;
     case "anime-workspace":
-      return `Click/Enter: play \xB7 d: download \xB7 A: dl all \xB7 a: sub/dub \xB7 m: save \xB7 Esc/b: back`;
+      return `Click/Enter: play \xB7 f: watch party \xB7 d: download \xB7 A: dl all \xB7 a: sub/dub \xB7 Esc/b: back`;
     case "playing":
       return `Click/Enter: control \xB7 Esc/b: back to episodes \xB7 q quit`;
     case "downloads":
@@ -5835,6 +5962,7 @@ function App({ version, initialQuery = "" }) {
           startTime,
           initialWatchTime: startTime > 0 ? startTime : baseWatchTime,
           initialDuration: baseDuration,
+          watchParty: playOpts?.watchParty,
           onProcess: (p) => {
             playerProcRef.current = p;
           },
@@ -6366,6 +6494,7 @@ function App({ version, initialQuery = "" }) {
       isFocused: !overlaysActive,
       onToggleAudio: () => setAudioType((a) => a === "sub" ? "dub" : "sub"),
       onPlayEpisode: (ep) => playEpisode(ep),
+      onWatchParty: (ep) => playEpisode(ep, animeInfo, audioType, { watchParty: true }),
       onDownloadEpisode: (ep) => enqueueDownloads([ep]),
       onDownloadAll: (eps) => enqueueDownloads(eps),
       onToggleMyList: () => {
@@ -6628,7 +6757,7 @@ function App({ version, initialQuery = "" }) {
 var VERSION = "unknown";
 try {
   if (true) {
-    VERSION = "8.2.0";
+    VERSION = "8.3.0";
   } else {
     const pkgPath = path8.join(path8.dirname(fileURLToPath(import.meta.url)), "package.json");
     if (fs.existsSync(pkgPath)) {

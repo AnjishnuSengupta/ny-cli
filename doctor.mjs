@@ -335,6 +335,7 @@ export async function runDoctor(options = {}) {
   const ytdlp = checkTool('yt-dlp');
   const webtorrent = checkTool('webtorrent');
   const chafa = checkTool('chafa');
+  const syncplay = checkTool('syncplay');
 
   log(`  mpv:           ${mpv.present ? `installed (${mpv.info})` : 'not installed (recommended)'}`);
   log(`  vlc:           ${vlc.present ? `installed (${vlc.info})` : 'not installed'}`);
@@ -342,6 +343,7 @@ export async function runDoctor(options = {}) {
   log(`  chafa:         ${chafa.present ? `installed (${chafa.info}) (artwork)` : 'not installed (optional, artwork fallback used)'}`);
   log(`  yt-dlp:        ${ytdlp.present ? `installed (${ytdlp.info}) (optional)` : 'not installed (optional)'}`);
   log(`  webtorrent:    ${webtorrent.present ? `installed (${webtorrent.info}) (optional, needed for torrents)` : 'not installed (optional, needed for torrents)'}`);
+  log(`  syncplay:      ${syncplay.present ? `installed (${syncplay.info}) (optional, watch with friends)` : 'not installed (optional, watch with friends)'}`);
 
   if (!mpv.present && !vlc.present) {
     remediations.push('Install mpv (recommended) or vlc for video playback');
@@ -350,7 +352,7 @@ export async function runDoctor(options = {}) {
   checks.push({
     name: 'mediaTools',
     ok: mpv.present || vlc.present,
-    tools: { mpv, vlc, ffmpeg, chafa, ytdlp, webtorrent },
+    tools: { mpv, vlc, ffmpeg, chafa, ytdlp, webtorrent, syncplay },
   });
 
   if (jsonMode) {

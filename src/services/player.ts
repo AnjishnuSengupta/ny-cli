@@ -8,6 +8,13 @@ import {
   type MpvPlaybackState,
   type MpvProgressTracker,
 } from '../../bin/lib/mpv-tracker.mjs';
+import {
+  buildInviteCommand,
+  buildSyncplayArgs,
+  findSyncplayCommand,
+  generateWatchPartyRoom,
+  getSyncplayInstallHint,
+} from '../../bin/lib/syncplay.mjs';
 import type { AnimeInfo, ProviderCandidate, Settings, SubtitleTrack } from '../types.js';
 import { getJson } from './api.js';
 import { getAnime4kShaders, getLocalEpisodePath, isAnime4kInstalled } from './storage.js';
@@ -317,6 +324,7 @@ export async function launchProviderPlayback(opts: {
   startTime?: number;
   initialWatchTime?: number;
   initialDuration?: number;
+  watchParty?: boolean;
   onProcess: (proc: ChildProcess | null) => void;
   onTracker?: (tracker: MpvProgressTracker | null) => void;
   onProgress?: (state: MpvPlaybackState & { final: boolean }) => void;
@@ -337,6 +345,7 @@ export async function launchProviderPlayback(opts: {
     startTime,
     initialWatchTime,
     initialDuration,
+    watchParty,
     onProcess,
     onTracker,
     onProgress,
@@ -344,7 +353,8 @@ export async function launchProviderPlayback(opts: {
     onProviderSwitch,
     onStatus,
   } = opts;
-  const cmd = resolvePlayerCommand(settings);
+  const useSyncplay = Boolean(watchParty || settings.player === 'syncplay');
+  const cmd = useSyncplay ? 'mpv' : resolvePlayerCommand(settings);
 
   const tryNext = (reason: string) => {
     const nextIdx = providerIndex + 1;
@@ -395,7 +405,12 @@ export async function launchProviderPlayback(opts: {
     return;
   }
 
-  onStatus(`Starting ${provider.name} in ${cmd.toUpperCase()}...`, 'success', false);
+  const syncplayBin = useSyncplay ? findSyncplayCommand() : null;
+  if (useSyncplay && !syncplayBin) {
+    onStatus(`Syncplay not installed. ${getSyncplayInstallHint()}`, 'error', false);
+    return;
+  }
+
   let skipArgs: string[] = [];
   if (cmd === 'mpv' && settings.skipMode && settings.skipMode !== 'off' && malId) {
     try {
@@ -403,9 +418,9 @@ export async function launchProviderPlayback(opts: {
     } catch {}
   }
 
-  const ipcSocketPath = cmd === 'mpv' ? getMpvIpcSocketPath() : undefined;
+  const ipcSocketPath = !useSyncplay && cmd === 'mpv' ? getMpvIpcSocketPath() : undefined;
   const subInput = provider.subtitles?.length ? provider.subtitles : provider.subtitle;
-  const args = buildPlayerArgs(cmd, provider.url!, provider.headers, `${animeTitle}, Episode ${epNo}`, subInput, {
+  const mpvArgs = buildPlayerArgs(cmd, provider.url!, provider.headers, `${animeTitle}, Episode ${epNo}`, subInput, {
     audioType: mode,
     skipArgs,
     anime4k: settings.anime4k,
@@ -414,7 +429,25 @@ export async function launchProviderPlayback(opts: {
     ipcSocketPath,
   });
 
-  const proc = spawn(cmd, args, { stdio: 'ignore' });
+  let execBin = cmd;
+  let args = mpvArgs;
+  if (useSyncplay && syncplayBin) {
+    const room = generateWatchPartyRoom(animeTitle, epNo);
+    const host = settings.syncplayHost || '';
+    const invite = buildInviteCommand({ title: animeTitle, epNo, mode, room, host });
+    execBin = syncplayBin;
+    args = buildSyncplayArgs({
+      syncplayHost: host,
+      syncplayRoom: room,
+      syncplayName: settings.syncplayName || '',
+      mpvArgs,
+    });
+    onStatus(`Watch Party room ${room} | ${invite}`, 'success', false);
+  } else {
+    onStatus(`Starting ${provider.name} in ${cmd.toUpperCase()}...`, 'success', false);
+  }
+
+  const proc = spawn(execBin, args, { stdio: 'ignore' });
   onProcess(proc);
 
   let fiveSecPassed = false;

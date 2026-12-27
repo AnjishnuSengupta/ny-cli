@@ -945,3 +945,60 @@ print(json.dumps({
     fs.rmSync(tmpHome, { recursive: true, force: true });
   }
 });
+
+test('Syncplay & Install Detector: generates room codes, invite commands, mpv-wrapped args, and detects native upgrade commands', async () => {
+  const {
+    generateWatchPartyRoom,
+    buildInviteCommand,
+    buildSyncplayArgs,
+    detectInstallMethod,
+  } = await import('../bin/lib/syncplay.mjs');
+
+  const room = generateWatchPartyRoom("Frieren: Beyond Journey's End", 1);
+  assert.match(room, /^nyanime-frieren-beyond-jou-ep1-\d{4}$/);
+  assert.ok(room.length <= 40);
+
+  const invite = buildInviteCommand({
+    title: 'Frieren',
+    epNo: 3,
+    mode: 'dub',
+    room: 'nyanime-frieren-ep3-4821',
+    host: 'syncplay.pl:8999',
+  });
+  assert.equal(invite, 'ny-cli watch "Frieren" -e 3 --dub --syncplay --room nyanime-frieren-ep3-4821 --host syncplay.pl:8999');
+
+  const spArgs = buildSyncplayArgs({
+    syncplayHost: 'syncplay.pl:8999',
+    syncplayRoom: 'nyanime-frieren-ep3-4821',
+    syncplayName: 'Anjishnu',
+    mpvArgs: ['https://cdn.example/master.m3u8', '--sub-file=https://cdn.example/en.vtt', '--sid=1'],
+  });
+  assert.deepEqual(spArgs, [
+    '--host', 'syncplay.pl:8999',
+    '--room', 'nyanime-frieren-ep3-4821',
+    '--name', 'Anjishnu',
+    '--no-gui',
+    '--',
+    'https://cdn.example/master.m3u8',
+    '--sub-file=https://cdn.example/en.vtt',
+    '--sid=1',
+  ]);
+
+  const guiArgs = buildSyncplayArgs({
+    syncplayRoom: 'nyanime-frieren-ep1-1234',
+    mpvArgs: ['https://cdn.example/master.m3u8'],
+  });
+  assert.equal(guiArgs.includes('--no-gui'), false, 'Should keep GUI open when host is omitted');
+
+  assert.equal(detectInstallMethod('/opt/homebrew/Cellar/ny-cli/8.3.0/libexec/bin/ny-cli').method, 'homebrew');
+  assert.equal(detectInstallMethod('C:\\Users\\dev\\scoop\\apps\\ny-cli\\current\\bin\\ny-cli.mjs').method, 'scoop');
+  assert.equal(detectInstallMethod('/nix/store/abc123-ny-cli/bin/ny-cli').method, 'nix');
+  assert.equal(detectInstallMethod('/home/user/.npm-global/lib/node_modules/@anjishnusengupta/ny-cli/bin/ny-cli.mjs').method, 'npm');
+
+  const parsed = parseArgv(['watch', 'frieren', '-e', '1', '--syncplay', '--room', 'room-1', '--host', 'syncplay.pl:8999', '--name', 'alice']);
+  assert.equal(parsed.error, null);
+  assert.equal(parsed.flags.syncplay, true);
+  assert.equal(parsed.flags.room, 'room-1');
+  assert.equal(parsed.flags.host, 'syncplay.pl:8999');
+  assert.equal(parsed.flags.name, 'alice');
+});

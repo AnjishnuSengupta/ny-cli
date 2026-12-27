@@ -6,7 +6,7 @@
 
 <br/>
 
-[![Version](https://img.shields.io/badge/v8.2.0-a855f7?style=flat-square&label=release)](https://github.com/AnjishnuSengupta/ny-cli/releases)
+[![Version](https://img.shields.io/badge/v8.3.0-a855f7?style=flat-square&label=release)](https://github.com/AnjishnuSengupta/ny-cli/releases)
 [![npm](https://img.shields.io/npm/v/@anjishnusengupta/ny-cli?style=flat-square&color=22c55e&label=npm)](https://www.npmjs.com/package/@anjishnusengupta/ny-cli)
 [![Node](https://img.shields.io/badge/node-%3E%3D22.0.0-339933?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org)
 [![License](https://img.shields.io/badge/MIT-3b82f6?style=flat-square&label=license)](LICENSE)
@@ -57,17 +57,21 @@
 
 ---
 
-## What's New in v8.2.0
+## What's New in v8.3.0
 
+- **Watch With Friends (`Syncplay` Watch Party)**: Added cross-OS Syncplay support (`--syncplay`, `--room`, `--host`, `--name` in CLI, `f` / **Watch Party** pill in the TUI, and `player = syncplay` in Settings). Auto-generates shareable room codes (`nyanime-<slug>-ep<N>-<4digits>`), prints a one-line join command for friends, supports optional saved `syncplayHost` / `syncplayName` config defaults, reports `syncplay` in `ny-cli doctor`, and preserves English-default multi-track subtitles (`--sid=1`), AniSkip chapters, and Anime4K shaders.
+- **Universal Auto-Updating OS Coverage**: Added live **Fedora COPR** (`onepunchman/ny-cli`, 14 chroots across `x86_64` and `aarch64`), **Debian/Ubuntu/Mint APT** (`gh-pages`), **public Homebrew tap** (`AnjishnuSengupta/homebrew-tap`), **Windows Scoop** (`bucket/ny-cli.json` on `main` with CI auto-updates), **Nix flake** (`flake.nix` + `.github/workflows/nix-check.yml`), **Chocolatey scaffold**, and install-method-aware `ny-cli update`.
+
+<details>
+<summary><b>Previous Releases (v8.2.0 · v8.1.0 · v8.0.2 · v8.0.1 · v8.0.0)</b></summary>
+
+<br/>
+
+### v8.2.0
 - **Zero-Flicker Native Posters + Animated Borders & Cursor**: Enables Ink 8 `incrementalRendering: true`, eliminates the `420ms` / `48ms` blank-gap poster redraw loop, and paints pulsing neon pane borders and the selected-row cursor directly cell-by-cell (`\x1b[?2026h`…`\x1b[?2026l`, never emitting `\x1b[K` on poster rows). Native Kitty/iTerm2 posters stay rock-solid while the banner, `CONTINUE` bar, borders, and cursor all animate smoothly (and pause direct painting automatically when modal overlays open).
 - **Removed AllAnime & Added Miruro (`miruro.cx`) Tier 1 Provider**: Drops the broken `mkissa.to` AllAnime extractor (matching upstream `pystardust/ani-cli` V5) and introduces a zero-`eval` SvelteKit SSR parser for **Miruro** (`providers/miruro.mjs`) delivering fast `ssub`/`sub`/`dub` HLS streams and up to 30 WebVTT subtitle tracks.
 - **UI & Runtime Upgrades (`Ink 8` · `React 19` · `TypeScript 7`)**: Upgraded to `ink@8.0.0`, `react@19.3.1`, and `typescript@7.1.2` (`Node.js >= 22.0.0`), with automated GitHub Packages publishing on release tags.
 - **Dynamic Provider Config Validation**: `ny-cli config set providers.<name>` now validates directly against all active providers in `DEFAULT_CONFIG.providers` instead of a stale hardcoded list.
-
-<details>
-<summary><b>Previous Releases (v8.1.0 · v8.0.2 · v8.0.1 · v8.0.0)</b></summary>
-
-<br/>
 
 ### v8.1.0
 - **MPV Timestamp Tracking & Smart Resume (`bin/lib/mpv-tracker.mjs`)**: Tracks live `time-pos` and `duration` via `mpv` JSON IPC (`--input-ipc-server`), saves checkpoints periodically and on close/stop/EOF to local storage and cloud sync without overwriting existing progress on launch, and resumes with `--start=<seconds>` (`--start-time` for VLC).
@@ -266,6 +270,41 @@ npm install -g @anjishnusengupta/ny-cli
 ```
 
 *`install.ps1` uses `ny-cli.cmd` when running diagnostics so PowerShell `ExecutionPolicy` never blocks `.ps1` shims.*
+
+### Watch With Friends (Syncplay)
+
+Stream in sync with friends using [Syncplay](https://syncplay.pl/) while keeping English-default multi-track subtitles, AniSkip chapters, and Anime4K shaders:
+
+```bash
+# Auto-generate a shareable watch-party room code and join command
+ny-cli watch "frieren" -e 1 --syncplay
+
+# Join a friend's room directly (headless --no-gui when both --room and --host are set)
+ny-cli watch "frieren" -e 1 --syncplay --room nyanime-frieren-ep1-4821 --host syncplay.pl:8999
+
+# Optional saved defaults
+ny-cli config set syncplayHost syncplay.pl:8999
+ny-cli config set syncplayName yourname
+```
+
+Install Syncplay if not present:
+- **macOS:** `brew install --cask syncplay`
+- **Fedora:** `sudo dnf install syncplay`
+- **Debian / Ubuntu:** `sudo apt install syncplay`
+- **Arch Linux:** `sudo pacman -S syncplay`
+- **Windows:** `winget install Syncplay.Syncplay`
+
+### Auto-Updates by OS
+
+| OS / Platform | Channel | Update Behavior |
+| :--- | :--- | :--- |
+| **Arch / Manjaro / EndeavourOS** | AUR (`yay` / `paru`) | Auto-updated via `aur-publish.yml` (tracked by Repology) |
+| **Fedora / Nobara / RHEL / Alma / Rocky / CentOS / AL2023** | COPR (`onepunchman/ny-cli`) | Auto-rebuilt via GitHub webhook (14 chroots, `x86_64` + `aarch64`) |
+| **Debian / Ubuntu / Mint / Pop!\_OS** | APT (`gh-pages`) | Auto-updated via `publish-apt-repo` on every `v*` tag |
+| **macOS & Linuxbrew** | `AnjishnuSengupta/homebrew-tap` | Auto-updated via `update-homebrew-tap` on every `v*` tag |
+| **Windows (Scoop)** | `bucket/ny-cli.json` on `main` | Auto-updated via `update-scoop-manifest` on every `v*` tag |
+| **Nix / NixOS** | `flake.nix` on `main` | Version synced; hash checked via `nix-check.yml` |
+| **npm / npx** | `@anjishnusengupta/ny-cli` | Run `ny-cli update` or `npm install -g @anjishnusengupta/ny-cli@latest` |
 
 ---
 

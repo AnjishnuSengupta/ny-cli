@@ -19,7 +19,7 @@ interface SettingsScreenProps {
   onBack: () => void;
 }
 
-const PLAYERS: Settings['player'][] = ['auto', 'mpv', 'vlc'];
+const PLAYERS: Settings['player'][] = ['auto', 'mpv', 'vlc', 'syncplay'];
 const SKIP_MODES: Settings['skipMode'][] = ['off', 'chapters', 'auto'];
 const A4K_MODES: Settings['anime4kMode'][] = ['A', 'B', 'C', 'A+A', 'B+B', 'C+A'];
 const PROVIDER_ITEMS = [

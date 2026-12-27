@@ -1,0 +1,28 @@
+name: Check Nix Flake
+
+on:
+  push:
+    paths:
+      - 'flake.nix'
+      - 'npm-shrinkwrap.json'
+      - '.github/workflows/nix-check.yml'
+  workflow_dispatch:
+
+jobs:
+  check-flake:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: DeterminateSystems/nix-installer-action@main
+
+      - name: Compute npmDepsHash via prefetch-npm-deps
+        run: |
+          HASH=$(nix --extra-experimental-features "nix-command flakes" run nixpkgs#prefetch-npm-deps -- npm-shrinkwrap.json)
+          echo "Computed npmDepsHash: ${HASH}"
+          echo "NPM_DEPS_HASH=${HASH}" >> "$GITHUB_ENV"
+
+      - name: Check flake syntax and evaluation
+        run: |
+          nix --extra-experimental-features "nix-command flakes" flake show
+          echo "To pin npmDepsHash in flake.nix, set: npmDepsHash = \"${NPM_DEPS_HASH}\";"
