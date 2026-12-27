@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>ny-cli</id>
+    <version>8.2.0</version>
+    <title>NY-CLI</title>
+    <authors>Anjishnu Sengupta</authors>
+    <owners>Anjishnu Sengupta</owners>
+    <projectUrl>https://github.com/AnjishnuSengupta/ny-cli</projectUrl>
+    <projectSourceUrl>https://github.com/AnjishnuSengupta/ny-cli</projectSourceUrl>
+    <bugTrackerUrl>https://github.com/AnjishnuSengupta/ny-cli/issues</bugTrackerUrl>
+    <licenseUrl>https://github.com/AnjishnuSengupta/ny-cli/blob/main/LICENSE</licenseUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <tags>anime cli streaming mpv tui terminal nyanime</tags>
+    <summary>Terminal anime streaming client with artwork display and cloud sync</summary>
+    <description>NY-CLI is a React/Ink terminal anime streaming client featuring cover artwork display, English-default multi-track subtitles, mpv IPC watch progress tracking, cloud sync to www.nyanime.qd.je, and BitTorrent support.</description>
+    <dependencies>
+      <dependency id="nodejs-lts" version="22.0.0" />
+      <dependency id="mpv" />
+    </dependencies>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>

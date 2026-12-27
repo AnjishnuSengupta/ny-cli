@@ -30,5 +30,6 @@ packaging/
 | **Debian / Ubuntu / Mint** | APT (`gh-pages`) + `.deb` | Active | `debian/` + `release.yml` |
 | **Fedora / RHEL / Nobara / Amazon Linux** | COPR (`onepunchman/ny-cli`) + `.rpm` | Active (auto-rebuild webhook) | `packaging/copr/ny-cli.spec` |
 | **macOS & Linuxbrew** | Homebrew Tap | Active (`AnjishnuSengupta/homebrew-tap`) | `packaging/homebrew/Formula/ny-cli.rb` |
-| **Windows** | Scoop (direct from `ny-cli`) | Live on `main` | `bucket/ny-cli.json` |
-| **Nix / NixOS** | Nix Flake | Prepared (update `npmDepsHash`) | `flake.nix` |
+| **Windows** | Scoop (direct from `ny-cli`) | Live on `main` (auto-updates via CI) | `bucket/ny-cli.json` |
+| **Windows** | Chocolatey | Prepared (needs `choco push` account) | `packaging/chocolatey/` |
+| **Nix / NixOS** | Nix Flake | Prepared (needs `npmDepsHash` from `nix build`) | `flake.nix` |

@@ -54,3 +54,28 @@ if (fs.existsSync(shrinkwrapPath)) {
   fs.writeFileSync(shrinkwrapPath, JSON.stringify(sw, null, 2) + '\n', 'utf8');
   console.log(`[sync-version] Updated npm-shrinkwrap.json version=${version}`);
 }
+
+// 5. Update flake.nix version
+const flakePath = path.join(ROOT_DIR, 'flake.nix');
+if (fs.existsSync(flakePath)) {
+  let content = fs.readFileSync(flakePath, 'utf8');
+  content = content.replace(/(\bversion\s*=\s*")[^"]+(";)/, `$1${version}$2`);
+  fs.writeFileSync(flakePath, content, 'utf8');
+  console.log(`[sync-version] Updated flake.nix version=${version}`);
+}
+
+// 6. Update Chocolatey package version
+const nuspecPath = path.join(ROOT_DIR, 'packaging', 'chocolatey', 'ny-cli.nuspec');
+if (fs.existsSync(nuspecPath)) {
+  let content = fs.readFileSync(nuspecPath, 'utf8');
+  content = content.replace(/<version>[^<]+<\/version>/, `<version>${version}</version>`);
+  fs.writeFileSync(nuspecPath, content, 'utf8');
+  console.log(`[sync-version] Updated packaging/chocolatey/ny-cli.nuspec version=${version}`);
+}
+const chocoInstallPath = path.join(ROOT_DIR, 'packaging', 'chocolatey', 'tools', 'chocolateyInstall.ps1');
+if (fs.existsSync(chocoInstallPath)) {
+  let content = fs.readFileSync(chocoInstallPath, 'utf8');
+  content = content.replace(/@anjishnusengupta\/ny-cli@[^'"\s]+/, `@anjishnusengupta/ny-cli@${version}`);
+  fs.writeFileSync(chocoInstallPath, content, 'utf8');
+  console.log(`[sync-version] Updated chocolateyInstall.ps1 version=${version}`);
+}
