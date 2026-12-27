@@ -1,58 +1,43 @@
 # Fedora COPR Packaging Guide for ny-cli
 
-This directory contains the RPM specification file for building and maintaining `ny-cli` on Fedora, RHEL, CentOS Stream, and compatible distributions using [Fedora Copr](https://copr.fedorainfracloud.org/).
+This directory contains the RPM specification file for building and maintaining `ny-cli` on Fedora, RHEL, CentOS Stream, Nobara, and compatible distributions using [Fedora Copr](https://copr.fedorainfracloud.org/).
 
-## Prerequisites
+> **Tip:** Direct `.rpm` packages are already published automatically on every [GitHub Release](https://github.com/AnjishnuSengupta/ny-cli/releases). Use COPR if you want `sudo dnf copr enable <username>/ny-cli && sudo dnf install ny-cli` with automatic updates.
 
-- A Fedora Account (FAS) at [src.fedoraproject.org](https://src.fedoraproject.org/)
-- The `copr-cli` tool installed:
-  ```bash
-  sudo dnf install copr-cli
-  ```
-- Configured API token at `~/.config/copr` (obtained from `https://copr.fedorainfracloud.org/api/`).
+## Recommended Setup (GitHub SCM Auto-Build)
 
-## Local Mock Build Testing
+1. Sign up for a Fedora Account at [src.fedoraproject.org](https://src.fedoraproject.org/).
+2. Create a new project named **`ny-cli`** on [copr.fedorainfracloud.org](https://copr.fedorainfracloud.org/) with active chroots:
+   - `fedora-41-x86_64`
+   - `fedora-42-x86_64`
+   - `fedora-rawhide-x86_64`
+3. Under **Packages → Add Package → SCM**:
+   - **Clone URL:** `https://github.com/AnjishnuSengupta/ny-cli.git`
+   - **Spec File:** `packaging/copr/ny-cli.spec`
+   - **Build SRPM with:** `rpkg`
+   - Check **Auto-rebuild** and add the COPR **GitHub Webhook** in `ny-cli` → Settings → Webhooks so every `v*` tag triggers a rebuild automatically.
 
-Before submitting to COPR, test the RPM build locally using `mock`:
+## Alternative CLI Setup (`copr-cli`)
 
 ```bash
-# 1. Install mock and rpm-build tools
-sudo dnf install mock rpm-build
+sudo dnf install copr-cli rpm-build mock
+# Configure API token at ~/.config/copr from https://copr.fedorainfracloud.org/api/
 
-# 2. Add your user to the mock group
-sudo usermod -aG mock $USER
-# (Log out and log back in to apply group membership)
+copr-cli create ny-cli \
+  --chroot fedora-41-x86_64 \
+  --chroot fedora-42-x86_64 \
+  --chroot fedora-rawhide-x86_64 \
+  --description "Terminal anime streaming client with artwork display and cloud sync" \
+  --instructions "sudo dnf copr enable <username>/ny-cli && sudo dnf install ny-cli"
 
-# 3. Create a source tarball
-git archive --format=tar.gz --prefix=ny-cli-8.2.0/ -o ny-cli-8.2.0.tar.gz HEAD
-
-# 4. Build SRPM
+git archive --format=tar.gz --prefix=ny-cli-8.2.0/ -o ny-cli-8.2.0.tar.gz v8.2.0
 rpmbuild -bs --define "_sourcedir $(pwd)" --define "_srcrpmdir $(pwd)" packaging/copr/ny-cli.spec
-
-# 5. Build in mock for Fedora 41 x86_64
-mock -r fedora-41-x86_64 ny-cli-8.2.0-1.fc41.src.rpm
+copr-cli build ny-cli ny-cli-8.2.0-*.src.rpm
 ```
 
-## Submitting to Fedora COPR
+## User Installation
 
-1. Create a new COPR project named `ny-cli` under your FAS account:
-   ```bash
-   copr-cli create ny-cli \
-     --chroot fedora-40-x86_64 \
-     --chroot fedora-41-x86_64 \
-     --chroot fedora-rawhide-x86_64 \
-     --description "Beautiful terminal anime streaming client with artwork display and cloud sync" \
-     --instructions "Enable repo: dnf copr enable <username>/ny-cli && dnf install ny-cli"
-   ```
-
-2. Submit the SRPM build:
-   ```bash
-   copr-cli build ny-cli ny-cli-8.2.0-1.fc41.src.rpm
-   ```
-
-3. User installation:
-   ```bash
-   sudo dnf copr enable <username>/ny-cli
-   sudo dnf install ny-cli
-   ```
-
+```bash
+sudo dnf copr enable <username>/ny-cli
+sudo dnf install ny-cli
+```

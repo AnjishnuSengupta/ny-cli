@@ -222,3 +222,130 @@ jobs:
             npm-tarball/*.tgz
             release-files/SHA256SUMS
           generate_release_notes: true
+
+  publish-apt-repo:
+    needs: [build-deb]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download .deb artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: deb-package
+          path: incoming-deb
+
+      - name: Install dpkg-dev
+        run: sudo apt-get update && sudo apt-get install -y dpkg-dev
+
+      - name: Publish APT repository to gh-pages
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          REPO_URL="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          rm -rf gh-pages-dir
+          if git ls-remote --exit-code --heads "$REPO_URL" gh-pages >/dev/null 2>&1; then
+            git clone --branch gh-pages --single-branch "$REPO_URL" gh-pages-dir
+          else
+            mkdir -p gh-pages-dir
+            git -C gh-pages-dir init -b gh-pages
+            git -C gh-pages-dir remote add origin "$REPO_URL"
+          fi
+
+          mkdir -p gh-pages-dir/apt/pool/main
+          mkdir -p gh-pages-dir/apt/dists/stable/main/binary-all
+          cp incoming-deb/*.deb gh-pages-dir/apt/pool/main/
+
+          cd gh-pages-dir/apt
+          dpkg-scanpackages --multiversion pool/main > dists/stable/main/binary-all/Packages
+          gzip -k -f dists/stable/main/binary-all/Packages
+
+          {
+            echo "Origin: AnjishnuSengupta"
+            echo "Label: ny-cli"
+            echo "Suite: stable"
+            echo "Codename: stable"
+            echo "Architectures: all"
+            echo "Components: main"
+            echo "Date: $(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S %Z')"
+            echo "Description: APT repository for ny-cli"
+            echo "MD5Sum:"
+            for f in main/binary-all/Packages main/binary-all/Packages.gz; do
+              echo " $(md5sum "dists/stable/$f" | awk '{print $1}') $(stat -c%s "dists/stable/$f") $f"
+            done
+            echo "SHA256:"
+            for f in main/binary-all/Packages main/binary-all/Packages.gz; do
+              echo " $(sha256sum "dists/stable/$f" | awk '{print $1}') $(stat -c%s "dists/stable/$f") $f"
+            done
+          } > dists/stable/Release
+
+          cd ..
+          cat > index.html <<'HTML'
+          <!doctype html>
+          <html lang="en">
+          <head><meta charset="utf-8"><title>ny-cli APT Repository</title></head>
+          <body style="font-family:monospace;max-width:720px;margin:3rem auto;padding:0 1rem;background:#0f1117;color:#e5e7eb">
+            <h1>ny-cli APT Repository</h1>
+            <p>Install on Debian, Ubuntu, Linux Mint, or Pop!_OS:</p>
+            <pre style="background:#1a1d27;padding:1rem;border-radius:8px;overflow:auto">echo "deb [trusted=yes] https://anjishnusengupta.github.io/ny-cli/apt stable main" | sudo tee /etc/apt/sources.list.d/ny-cli.list
+          sudo apt update &amp;&amp; sudo apt install ny-cli</pre>
+            <p><a href="https://github.com/AnjishnuSengupta/ny-cli" style="color:#f472b6">GitHub Repository</a></p>
+          </body>
+          </html>
+          HTML
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "apt: update repository for ${GITHUB_REF_NAME}" || echo "No APT changes"
+          git push -u origin gh-pages
+
+  update-homebrew-tap:
+    needs: [verify, verify-root-prefix]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    env:
+      TAP_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
+    steps:
+      - name: Check TAP_GITHUB_TOKEN
+        id: check
+        run: |
+          if [ -n "${TAP_TOKEN}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "TAP_GITHUB_TOKEN secret not configured; skipping Homebrew tap auto-update."
+          fi
+
+      - name: Update AnjishnuSengupta/homebrew-tap
+        if: steps.check.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          URL="https://registry.npmjs.org/@anjishnusengupta/ny-cli/-/ny-cli-${VERSION}.tgz"
+          SHA=""
+          for i in 1 2 3 4 5; do
+            if curl -fsSL "$URL" -o /tmp/ny-cli.tgz; then
+              SHA=$(sha256sum /tmp/ny-cli.tgz | awk '{print $1}')
+              break
+            fi
+            echo "Waiting for npm tarball (${i}/5)..."
+            sleep 15
+          done
+          if [ -z "$SHA" ]; then
+            echo "Tarball not yet available on npmjs.org; skipping tap update."
+            exit 0
+          fi
+
+          git clone "https://x-access-token:${TAP_TOKEN}@github.com/AnjishnuSengupta/homebrew-tap.git" tap
+          cd tap
+          sed -i "s|url \".*\"|url \"${URL}\"|" Formula/ny-cli.rb
+          sed -i "s|sha256 \".*\"|sha256 \"${SHA}\"|" Formula/ny-cli.rb
+          sed -i "s|assert_match \".*\", output|assert_match \"${VERSION}\", output|" Formula/ny-cli.rb
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/ny-cli.rb
+          git commit -m "ny-cli ${VERSION}" || echo "Formula already up to date"
+          git push origin main

@@ -13,13 +13,20 @@
         "webtorrent": "webtorrent-cli"
     },
     "url": "https://registry.npmjs.org/@anjishnusengupta/ny-cli/-/ny-cli-8.2.0.tgz",
-    "hash": "REPLACE_WITH_ACTUAL_SHA256_ON_RELEASE",
-    "bin": "bin/ny-cli.mjs",
+    "extract_dir": "package",
+    "hash": "af0415b7ee942680757783f746978556a2330576cfa998a6465df7e01150fb48",
+    "post_install": [
+        "Push-Location \"$dir\"",
+        "npm install --omit=dev --no-audit --no-fund",
+        "Set-Content -Path \"$dir\\ny-cli.cmd\" -Value \"@node `\"%~dp0bin\\ny-cli.mjs`\" %*\" -Encoding ASCII",
+        "Pop-Location"
+    ],
+    "bin": "ny-cli.cmd",
     "checkver": {
         "npm": "@anjishnusengupta/ny-cli"
     },
     "autoupdate": {
-        "url": "https://registry.npmjs.org/@anjishnusengupta/ny-cli/-/ny-cli-$version.tgz"
+        "url": "https://registry.npmjs.org/@anjishnusengupta/ny-cli/-/ny-cli-$version.tgz",
+        "extract_dir": "package"
     }
 }
-

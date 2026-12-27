@@ -2,7 +2,7 @@ class NyCli < Formula
   desc "Terminal anime streaming client with artwork display and cloud sync"
   homepage "https://github.com/AnjishnuSengupta/ny-cli"
   url "https://registry.npmjs.org/@anjishnusengupta/ny-cli/-/ny-cli-8.2.0.tgz"
-  sha256 "REPLACE_WITH_ACTUAL_SHA256_ON_RELEASE"
+  sha256 "af0415b7ee942680757783f746978556a2330576cfa998a6465df7e01150fb48"
   license "MIT"
 
   depends_on "node"

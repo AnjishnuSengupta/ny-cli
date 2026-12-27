@@ -190,7 +190,14 @@ curl -fsSL https://raw.githubusercontent.com/AnjishnuSengupta/ny-cli/main/instal
 
 `install.sh` bootstraps Homebrew/version-manager `PATH`s (`nvm`, `fnm`, `volta`, `mise`, `asdf`), detects your package manager (`apt`, `dnf`, `yum`, `pacman`, `zypper`, `apk`, `xbps`, `eopkg`, Termux `pkg`, FreeBSD `pkg`, `brew`), installs `mpv` and `ffmpeg`, resolves the newest GitHub Release tarball automatically if npm lags behind, falls back to `~/.local` on immutable/rootless systems (e.g., NixOS, Fedora Atomic/Bazzite), and runs `ny-cli --doctor`.
 
-#### Method 2: Arch Linux / Manjaro (AUR)
+#### Method 2: Homebrew (macOS & Linux)
+
+```bash
+brew tap AnjishnuSengupta/tap
+brew install ny-cli
+```
+
+#### Method 3: Arch Linux / Manjaro (AUR)
 
 ```bash
 yay -S ny-cli
@@ -198,7 +205,34 @@ yay -S ny-cli
 paru -S ny-cli
 ```
 
-#### Method 3: npm / npx
+#### Method 4: Debian / Ubuntu / Linux Mint / Pop!\_OS (APT)
+
+```bash
+echo "deb [trusted=yes] https://anjishnusengupta.github.io/ny-cli/apt stable main" | sudo tee /etc/apt/sources.list.d/ny-cli.list
+sudo apt update && sudo apt install ny-cli
+```
+
+*(Or download the `.deb` directly from [GitHub Releases](https://github.com/AnjishnuSengupta/ny-cli/releases) and run `sudo apt install ./ny-cli_*.deb`.)*
+
+#### Method 5: Fedora / RHEL / Nobara (RPM)
+
+Download `ny-cli-*.rpm` from [GitHub Releases](https://github.com/AnjishnuSengupta/ny-cli/releases) and install:
+
+```bash
+sudo dnf install ./ny-cli-*.rpm
+```
+
+*(See [`packaging/copr/README.md`](packaging/copr/README.md) for optional COPR auto-builds.)*
+
+#### Method 6: Nix / NixOS (Flake)
+
+```bash
+nix run github:AnjishnuSengupta/ny-cli
+```
+
+*(Note: if building from source with Nix after dependency updates, refresh `npmDepsHash` in [`flake.nix`](flake.nix).)*
+
+#### Method 7: npm / npx
 
 ```bash
 # Install globally
@@ -212,8 +246,16 @@ npx @anjishnusengupta/ny-cli
 
 ### Windows (PowerShell)
 
+#### Scoop (Hosted Directly in This Repo)
+
 ```powershell
-# Universal Windows installer (winget, with choco/scoop fallbacks)
+scoop bucket add nyanime https://github.com/AnjishnuSengupta/ny-cli
+scoop install nyanime/ny-cli
+```
+
+#### Universal Installer (winget, with choco/scoop fallbacks)
+
+```powershell
 irm https://raw.githubusercontent.com/AnjishnuSengupta/ny-cli/main/install.ps1 | iex
 ```
 

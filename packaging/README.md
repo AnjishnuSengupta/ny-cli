@@ -1,33 +1,34 @@
 # ny-cli Packaging Assets
 
-This directory contains standalone packaging manifests, metadata, and guides for distributing `ny-cli` across various platforms and package managers.
+This directory contains packaging manifests, metadata, and guides for distributing `ny-cli` across Linux, macOS, and Windows **with minimal extra repositories**.
 
 ## Directory Structure
 
 ```text
+../bucket/
+└── ny-cli.json          # Windows Scoop manifest (hosted directly on main!)
+../flake.nix             # Nix / NixOS flake (hosted directly on main!)
 packaging/
-├── copr/           # Fedora / RHEL / CentOS via Fedora COPR (RPM)
-│   ├── ny-cli.spec # RPM spec file
-│   └── README.md   # COPR setup and build instructions
-├── homebrew/       # macOS & Linux via Homebrew Tap
+├── copr/                # Fedora / RHEL / CentOS via Fedora COPR (RPM)
+│   ├── ny-cli.spec      # RPM spec file
+│   └── README.md        # COPR SCM webhook & build instructions
+├── homebrew/            # macOS & Linux via AnjishnuSengupta/homebrew-tap
 │   ├── Formula/
-│   │   └── ny-cli.rb # Homebrew Formula
-│   └── README.md   # Homebrew tap setup and audit guide
-├── scoop/          # Windows via Scoop Bucket
-│   ├── bucket/
-│   │   └── ny-cli.json # Scoop manifest
-│   └── README.md   # Scoop bucket setup and testing guide
-└── README.md       # This file
+│   │   └── ny-cli.rb    # Local mirror of the tap formula
+│   └── README.md        # Homebrew tap setup and audit guide
+├── scoop/
+│   └── README.md        # Scoop bucket usage & maintenance guide
+└── README.md            # This file
 ```
 
 ## Supported Platforms
 
-| Platform | Channel | Status | Maintainer File |
+| Platform | Channel | Status | Source |
 | :--- | :--- | :--- | :--- |
-| **Arch Linux** | AUR (`yay` / `paru`) | Active | `PKGBUILD` |
-| **Fedora / RHEL** | COPR / RPM | Prepared | `packaging/copr/ny-cli.spec` |
-| **Debian / Ubuntu** | APT / `.deb` | Prepared | `debian/` |
-| **macOS / Linux** | Homebrew Tap | Prepared | `packaging/homebrew/Formula/ny-cli.rb` |
-| **Windows** | Scoop | Prepared | `packaging/scoop/bucket/ny-cli.json` |
-| **Cross-platform** | npm | Active | `package.json` |
-
+| **Cross-platform** | npm / npx | Live | `package.json` |
+| **Arch Linux** | AUR (`yay` / `paru`) | Active | `PKGBUILD` + `aur-publish.yml` |
+| **Debian / Ubuntu / Mint** | APT (`gh-pages`) + `.deb` | Active | `debian/` + `release.yml` |
+| **Fedora / RHEL / Nobara** | `.rpm` (+ optional COPR) | Prepared / Release RPM live | `packaging/copr/ny-cli.spec` |
+| **macOS & Linuxbrew** | Homebrew Tap | Active (`AnjishnuSengupta/homebrew-tap`) | `packaging/homebrew/Formula/ny-cli.rb` |
+| **Windows** | Scoop (direct from `ny-cli`) | Live on `main` | `bucket/ny-cli.json` |
+| **Nix / NixOS** | Nix Flake | Prepared (update `npmDepsHash`) | `flake.nix` |
