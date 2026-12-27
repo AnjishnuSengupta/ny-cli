@@ -1,0 +1,14 @@
+Origin: AnjishnuSengupta
+Label: ny-cli
+Suite: stable
+Codename: stable
+Architectures: all
+Components: main
+Date: Sun, 27 Dec 2026 14:59:40 GMT
+Description: APT repository for ny-cli
+MD5Sum:
+ fe8e639343eb6cd293f0131d80543602 852 main/binary-all/Packages
+ 721e72449081b49b62b32c58d2e9cb8f 586 main/binary-all/Packages.gz
+SHA256:
+ ab1b4ce3281929d087345042d3934c4e18c1637bc0ca1c0774d95bacc84c3d82 852 main/binary-all/Packages
+ 99464c20375f27d4eeb72370073c7cbc015e7ecaba5c8c932c84a76ff56eba6a 586 main/binary-all/Packages.gz
