@@ -271,8 +271,9 @@ export async function resolveEpisodeProviders(opts: {
         }
       }
       const subtitles = normalizeSubtitleTracks(c.subtitleTracks || streamRes?.subtitleTracks, c.subtitle || streamRes?.subtitle);
+      const serverLabel = c.server ? ` / ${c.server}` : '';
       providers.push({
-        name: `${c.provider || 'Provider'} (${c.quality || c.type?.toUpperCase() || 'Stream'})`,
+        name: `${c.provider || 'Provider'}${serverLabel} (${c.quality || c.type?.toUpperCase() || 'Stream'})`,
         type: c.type || 'direct',
         url: c.url,
         subtitle: subtitles[0]?.src,

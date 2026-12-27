@@ -290,16 +290,43 @@ function parseMiruroSearchItems(html) {
   return Array.isArray(parsed) ? parsed : [];
 }
 
-function parseMiruroTracks(html) {
+export function parseMiruroEpisodeTracks(html, expectedEpNum) {
   const script = getScriptContaining(html, 'tracks:[');
-  if (!script) return [];
+  if (!script) return { tracks: [], matchedEpisode: null, returnedEpisodes: [] };
   const hoisted = parseHoistedVars(script);
+
+  // Locate every `{episodeNumber: N, tracks: [...]}` entry so we never accept a clamped wrong episode
+  const entries = [];
+  const epRe = /\{episodeNumber\s*:\s*(\d+(?:\.\d+)?)\s*,\s*tracks\s*:\s*\[/g;
+  let m;
+  while ((m = epRe.exec(script)) !== null) {
+    const objLit = extractBalanced(script, m.index, '{', '}');
+    if (!objLit) continue;
+    const parsed = parseSvelteLiteral(objLit, hoisted);
+    if (parsed && typeof parsed === 'object' && Array.isArray(parsed.tracks)) {
+      entries.push({
+        episodeNumber: Number(parsed.episodeNumber),
+        tracks: parsed.tracks,
+      });
+    }
+  }
+
+  if (entries.length > 0) {
+    const returnedEpisodes = [...new Set(entries.map((e) => e.episodeNumber))];
+    const exact = entries.find((e) => e.episodeNumber === Number(expectedEpNum));
+    if (exact) {
+      return { tracks: exact.tracks, matchedEpisode: exact.episodeNumber, returnedEpisodes };
+    }
+    return { tracks: [], matchedEpisode: null, returnedEpisodes };
+  }
+
+  // Fallback only if script has no episodeNumber wrapper at all
   const markerIdx = script.indexOf('tracks:[');
-  if (markerIdx === -1) return [];
+  if (markerIdx === -1) return { tracks: [], matchedEpisode: null, returnedEpisodes: [] };
   const arrLit = extractBalanced(script, markerIdx + 7, '[', ']');
-  if (!arrLit) return [];
+  if (!arrLit) return { tracks: [], matchedEpisode: null, returnedEpisodes: [] };
   const parsed = parseSvelteLiteral(arrLit, hoisted);
-  return Array.isArray(parsed) ? parsed : [];
+  return { tracks: Array.isArray(parsed) ? parsed : [], matchedEpisode: null, returnedEpisodes: [] };
 }
 
 async function searchMiruroShowId(context) {
@@ -395,8 +422,11 @@ export async function resolve(context) {
     throw new Error('Miruro blocked by Cloudflare challenge');
   }
 
-  const tracks = parseMiruroTracks(html);
+  const { tracks, matchedEpisode, returnedEpisodes } = parseMiruroEpisodeTracks(html, epNum);
   if (!tracks.length) {
+    if (returnedEpisodes.length > 0 && matchedEpisode === null) {
+      throw new Error(`Episode ${epNum} unavailable on Miruro (returned episode ${returnedEpisodes.join(', ')})`);
+    }
     throw new Error('Miruro tracks payload not found');
   }
 
@@ -459,5 +489,22 @@ export async function resolve(context) {
     if (candidates.length > 0) break;
   }
 
-  return candidates;
+  // Sort by HLS first then subtitle richness, and keep at most 2 distinct servers so one aggregator never floods switches
+  candidates.sort((a, b) => {
+    const hlsDiff = (b.isM3U8 ? 1 : 0) - (a.isM3U8 ? 1 : 0);
+    if (hlsDiff !== 0) return hlsDiff;
+    return (b.subtitleTracks?.length || 0) - (a.subtitleTracks?.length || 0);
+  });
+
+  const seenServers = new Set();
+  const capped = [];
+  for (const c of candidates) {
+    const srvKey = String(c.server || c.url);
+    if (seenServers.has(srvKey)) continue;
+    seenServers.add(srvKey);
+    capped.push(c);
+    if (capped.length >= 2) break;
+  }
+
+  return capped;
 }

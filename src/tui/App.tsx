@@ -217,6 +217,7 @@ export function App({ version, initialQuery = '' }: AppProps) {
   const playerProcRef = useRef<ChildProcess | null>(null);
   const playerTrackerRef = useRef<MpvProgressTracker | null>(null);
   const playingMetaRef = useRef<HistoryEntry | null>(null);
+  const switchGenRef = useRef(0);
 
   // Auth state
   const [loggedIn, setLoggedIn] = useState(() => isLoggedIn());
@@ -1092,13 +1093,21 @@ export function App({ version, initialQuery = '' }: AppProps) {
                   const prevState = prevTracker?.getState();
                   playerTrackerRef.current = null;
                   playerProcRef.current = null;
+                  const gen = ++switchGenRef.current;
                   const nextIdx = (playingProviderIndex + 1) % playingProviders.length;
+                  const nextProv = playingProviders[nextIdx];
                   setPlayingProviderIndex(nextIdx);
+                  setStatus({
+                    message: `Switching to ${nextProv?.name || 'next provider'} (${nextIdx + 1}/${playingProviders.length})...`,
+                    type: 'info',
+                    loading: true,
+                  });
                   const meta = playingMetaRef.current;
                   void stopActivePlayback(prevTracker, prevProc).then((stoppedState) => {
+                    if (switchGenRef.current !== gen) return;
                     const resumeState = stoppedState || prevState;
                     void launchProviderPlayback({
-                      provider: playingProviders[nextIdx],
+                      provider: nextProv,
                       providerIndex: nextIdx,
                       providerList: playingProviders,
                       attempts: playingAttempts,
@@ -1110,16 +1119,18 @@ export function App({ version, initialQuery = '' }: AppProps) {
                       startTime: resumeState?.watchTime ? shouldResumeAt(resumeState.watchTime, resumeState.duration) : 0,
                       initialWatchTime: resumeState?.watchTime || 0,
                       initialDuration: resumeState?.duration || 0,
-                      onProcess: (p) => { playerProcRef.current = p; },
-                      onTracker: (t) => { playerTrackerRef.current = t; },
+                      onProcess: (p) => { if (switchGenRef.current === gen) playerProcRef.current = p; },
+                      onTracker: (t) => { if (switchGenRef.current === gen) playerTrackerRef.current = t; },
                       onProgress: (st) => {
-                        if (meta) persistPlaybackProgress(meta, st, false);
+                        if (switchGenRef.current === gen && meta) persistPlaybackProgress(meta, st, false);
                       },
                       onPlaybackClose: (st) => {
-                        if (meta) persistPlaybackProgress(meta, st, true);
+                        if (switchGenRef.current === gen && meta) persistPlaybackProgress(meta, st, true);
                       },
-                      onProviderSwitch: setPlayingProviderIndex,
-                      onStatus: (msg, type, loading = false) => setStatus({ message: msg, type, loading }),
+                      onProviderSwitch: (idx) => { if (switchGenRef.current === gen) setPlayingProviderIndex(idx); },
+                      onStatus: (msg, type, loading = false) => {
+                        if (switchGenRef.current === gen) setStatus({ message: msg, type, loading });
+                      },
                     });
                   });
                 }

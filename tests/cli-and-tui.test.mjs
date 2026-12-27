@@ -1002,3 +1002,35 @@ test('Syncplay & Install Detector: generates room codes, invite commands, mpv-wr
   assert.equal(parsed.flags.host, 'syncplay.pl:8999');
   assert.equal(parsed.flags.name, 'alice');
 });
+
+test('Miruro & Orchestrator: rejects clamped wrong episode numbers and interleaves distinct providers on switch', async () => {
+  const { parseMiruroEpisodeTracks } = await import('../providers/miruro.mjs');
+  const { dedupeAndSortCandidates } = await import('../providers/index.mjs');
+
+  const sampleHtml = '<script>const data = [{episodeNumber:9,tracks:[{track:"sub",providers:[{provider:"sun",servers:[{server:"icarus-1",streams:[{url:"https://cdn.test/ep9.m3u8",format:"hls"}]}]}]}]}];</script>';
+  const hit9 = parseMiruroEpisodeTracks(sampleHtml, 9);
+  assert.equal(hit9.matchedEpisode, 9);
+  assert.equal(hit9.tracks.length, 1);
+
+  const miss10 = parseMiruroEpisodeTracks(sampleHtml, 10);
+  assert.equal(miss10.matchedEpisode, null);
+  assert.equal(miss10.tracks.length, 0);
+  assert.deepEqual(miss10.returnedEpisodes, [9]);
+
+  // Interleaving: even with multiple miruro mirrors, distinct providers appear first
+  const interleaved = dedupeAndSortCandidates([
+    { provider: 'miruro', server: 's1', tier: 1, type: 'hls', isM3U8: true, url: 'https://m1.test/a.m3u8', subtitleTracks: [{ src: 'a' }] },
+    { provider: 'miruro', server: 's2', tier: 1, type: 'hls', isM3U8: true, url: 'https://m2.test/b.m3u8', subtitleTracks: [{ src: 'b' }] },
+    { provider: 'zokoanime', tier: 1, type: 'hls', isM3U8: true, url: 'https://z.test/ep9.m3u8', subtitleTracks: [{ src: 'z' }] },
+    { provider: 'anikoto', tier: 1, type: 'hls', isM3U8: true, url: 'https://a.test/ep9.m3u8', subtitleTracks: [{ src: 'a' }] },
+    { provider: 'megaplay', tier: 1, type: 'hls', isM3U8: true, url: 'https://a.test/ep9.m3u8', subtitleTracks: [{ src: 'a' }] },
+    { provider: 'miruro', server: 'vid', tier: 1, type: 'hls', isM3U8: true, url: 'https://a.test/ep9.m3u8', subtitleTracks: [{ src: 'a' }] },
+  ]);
+
+  assert.equal(interleaved[0].provider, 'zokoanime');
+  assert.equal(interleaved[1].provider, 'anikoto');
+  assert.equal(interleaved[2].provider, 'miruro');
+  assert.equal(interleaved[3].provider, 'miruro');
+  // anikoto won the shared URL over miruro's Vid mirror
+  assert.equal(interleaved.filter((c) => c.url === 'https://a.test/ep9.m3u8').length, 1);
+});

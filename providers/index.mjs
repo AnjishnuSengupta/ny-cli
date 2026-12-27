@@ -38,14 +38,14 @@ export const providers = [
 
 const PROVIDER_BONUSES = {
   zokoanime: 20,
-  miruro: 20,
-  anikoto: 19,
+  anikoto: 20,
   'anikoto-bcdn': 19,
   vidtube: 19,
-  megaplay: 18,
+  megaplay: 19,
+  kickassanime: 19,
   shiro: 18,
-  kickassanime: 18,
   justanime: 17,
+  miruro: 17,
   hianime: 16,
   shonen: 14,
   animeheaven: 10,
@@ -64,7 +64,7 @@ function getCandidateScore(c) {
   return score;
 }
 
-function dedupeAndSortCandidates(list) {
+export function dedupeAndSortCandidates(list) {
   const scored = [...list].sort((a, b) => getCandidateScore(b) - getCandidateScore(a));
   const seenUrls = new Set();
   const deduped = [];
@@ -81,7 +81,27 @@ function dedupeAndSortCandidates(list) {
     seenUrls.add(key);
     deduped.push(item);
   }
-  return deduped;
+
+  // Interleave round-robin by distinct provider so switching always visits a different provider first
+  const byProvider = new Map();
+  for (const item of deduped) {
+    const prov = String(item.provider || 'unknown');
+    if (!byProvider.has(prov)) byProvider.set(prov, []);
+    byProvider.get(prov).push(item);
+  }
+  const queues = [...byProvider.values()];
+  const interleaved = [];
+  let added = true;
+  while (added) {
+    added = false;
+    for (const q of queues) {
+      if (q.length > 0) {
+        interleaved.push(q.shift());
+        added = true;
+      }
+    }
+  }
+  return interleaved;
 }
 
 /**
@@ -122,7 +142,7 @@ async function resolveTierGroup(tierProviders, context, attempts) {
           firstResolved = true;
           graceTimer = setTimeout(() => {
             controller.abort();
-          }, 1500);
+          }, 2200);
         }
       } else {
         attempts.push({ provider: p.name, tier: p.tier, success: false, timeMs, error: 'no candidates returned' });

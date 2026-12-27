@@ -6,7 +6,7 @@
 
 <br/>
 
-[![Version](https://img.shields.io/badge/v8.3.0-a855f7?style=flat-square&label=release)](https://github.com/AnjishnuSengupta/ny-cli/releases)
+[![Version](https://img.shields.io/badge/v8.3.1-a855f7?style=flat-square&label=release)](https://github.com/AnjishnuSengupta/ny-cli/releases)
 [![npm](https://img.shields.io/npm/v/@anjishnusengupta/ny-cli?style=flat-square&color=22c55e&label=npm)](https://www.npmjs.com/package/@anjishnusengupta/ny-cli)
 [![Node](https://img.shields.io/badge/node-%3E%3D22.0.0-339933?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org)
 [![License](https://img.shields.io/badge/MIT-3b82f6?style=flat-square&label=license)](LICENSE)
@@ -57,15 +57,19 @@
 
 ---
 
-## What's New in v8.3.0
+## What's New in v8.3.1
 
-- **Watch With Friends (`Syncplay` Watch Party)**: Added cross-OS Syncplay support (`--syncplay`, `--room`, `--host`, `--name` in CLI, `f` / **Watch Party** pill in the TUI, and `player = syncplay` in Settings). Auto-generates shareable room codes (`nyanime-<slug>-ep<N>-<4digits>`), prints a one-line join command for friends, supports optional saved `syncplayHost` / `syncplayName` config defaults, reports `syncplay` in `ny-cli doctor`, and preserves English-default multi-track subtitles (`--sid=1`), AniSkip chapters, and Anime4K shaders.
-- **Universal Auto-Updating OS Coverage**: Added live **Fedora COPR** (`onepunchman/ny-cli`, 14 chroots across `x86_64` and `aarch64`), **Debian/Ubuntu/Mint APT** (`gh-pages`), **public Homebrew tap** (`AnjishnuSengupta/homebrew-tap`), **Windows Scoop** (`bucket/ny-cli.json` on `main` with CI auto-updates), **Nix flake** (`flake.nix` + `.github/workflows/nix-check.yml`), **Chocolatey scaffold**, and install-method-aware `ny-cli update`.
+- **Fixed Wrong-Episode Playback on Unreleased/Clamped Episodes (`PSYREN`)**: `providers/miruro.mjs` now verifies `episodeNumber === requestedEp` instead of accepting Miruro's silent fallback to the latest aired episode, and caps Miruro to the top 2 distinct servers.
+- **Fixed Provider Switching & Display Names**: `providers/index.mjs` now interleaves candidates round-robin by distinct `provider` (with dedicated direct providers prioritized over aggregator mirrors so `anikoto`/`megaplay` are not swallowed during deduplication), `src/services/player.ts` includes server names, and `PlayingScreen.tsx` displays the exact next provider name on the switch control with stale-callback protection (`switchGenRef`).
 
 <details>
-<summary><b>Previous Releases (v8.2.0 · v8.1.0 · v8.0.2 · v8.0.1 · v8.0.0)</b></summary>
+<summary><b>Previous Releases (v8.3.0 · v8.2.0 · v8.1.0 · v8.0.2 · v8.0.1 · v8.0.0)</b></summary>
 
 <br/>
+
+### v8.3.0
+- **Watch With Friends (`Syncplay` Watch Party)**: Added cross-OS Syncplay support (`--syncplay`, `--room`, `--host`, `--name` in CLI, `f` / **Watch Party** pill in the TUI, and `player = syncplay` in Settings). Auto-generates shareable room codes (`nyanime-<slug>-ep<N>-<4digits>`), prints a one-line join command for friends, supports optional saved `syncplayHost` / `syncplayName` config defaults, reports `syncplay` in `ny-cli doctor`, and preserves English-default multi-track subtitles (`--sid=1`), AniSkip chapters, and Anime4K shaders.
+- **Universal Auto-Updating OS Coverage**: Added live **Fedora COPR** (`onepunchman/ny-cli`, 14 chroots across `x86_64` and `aarch64`), **Debian/Ubuntu/Mint APT** (`gh-pages`), **public Homebrew tap** (`AnjishnuSengupta/homebrew-tap`), **Windows Scoop** (`bucket/ny-cli.json` on `main` with CI auto-updates), **Nix flake** (`flake.nix` + `.github/workflows/nix-check.yml`), **Chocolatey scaffold**, and install-method-aware `ny-cli update`.
 
 ### v8.2.0
 - **Zero-Flicker Native Posters + Animated Borders & Cursor**: Enables Ink 8 `incrementalRendering: true`, eliminates the `420ms` / `48ms` blank-gap poster redraw loop, and paints pulsing neon pane borders and the selected-row cursor directly cell-by-cell (`\x1b[?2026h`…`\x1b[?2026l`, never emitting `\x1b[K` on poster rows). Native Kitty/iTerm2 posters stay rock-solid while the banner, `CONTINUE` bar, borders, and cursor all animate smoothly (and pause direct painting automatically when modal overlays open).

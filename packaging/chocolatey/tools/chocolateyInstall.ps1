@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 
 $packageName = 'ny-cli'
-$npmPackage  = '@anjishnusengupta/ny-cli@8.3.0'
+$npmPackage  = '@anjishnusengupta/ny-cli@8.3.1'
 
 Write-Host "Installing $npmPackage globally via npm..."
 & npm install -g $npmPackage --no-audit --no-fund

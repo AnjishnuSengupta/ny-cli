@@ -28,7 +28,7 @@
         {
           default = pkgs.buildNpmPackage {
             pname = "ny-cli";
-            version = "8.3.0";
+            version = "8.3.1";
             src = ./.;
 
             nodejs = pkgs.nodejs_22;

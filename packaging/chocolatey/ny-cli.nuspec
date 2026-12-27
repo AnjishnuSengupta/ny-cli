@@ -2,7 +2,7 @@
 <package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
   <metadata>
     <id>ny-cli</id>
-    <version>8.3.0</version>
+    <version>8.3.1</version>
     <title>NY-CLI</title>
     <authors>Anjishnu Sengupta</authors>
     <owners>Anjishnu Sengupta</owners>

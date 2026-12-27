@@ -3373,8 +3373,9 @@ async function resolveEpisodeProviders(opts) {
         }
       }
       const subtitles = normalizeSubtitleTracks(c.subtitleTracks || streamRes?.subtitleTracks, c.subtitle || streamRes?.subtitle);
+      const serverLabel = c.server ? ` / ${c.server}` : "";
       providers.push({
-        name: `${c.provider || "Provider"} (${c.quality || c.type?.toUpperCase() || "Stream"})`,
+        name: `${c.provider || "Provider"}${serverLabel} (${c.quality || c.type?.toUpperCase() || "Stream"})`,
         type: c.type || "direct",
         url: c.url,
         subtitle: subtitles[0]?.src,
@@ -5251,12 +5252,17 @@ function PlayingScreen({
   onAction
 }) {
   const activeProvider = providers[providerIndex];
+  const nextProvider = providers.length > 1 ? providers[(providerIndex + 1) % providers.length] : null;
   const items = [
     { value: "pause", label: paused ? "Resume Player" : "Pause Player", icon: paused ? GLYPHS.play : GLYPHS.pause },
     { value: "next", label: "Next Episode", icon: GLYPHS.play },
     { value: "prev", label: "Previous Episode", icon: GLYPHS.hollow },
     { value: "download", label: "Download This Episode", icon: GLYPHS.download },
-    { value: "provider", label: `Switch Provider (${providerIndex + 1}/${Math.max(1, providers.length)})`, icon: GLYPHS.brand },
+    {
+      value: "provider",
+      label: nextProvider ? `Switch Provider -> ${nextProvider.name} (${providerIndex + 1}/${providers.length})` : `Single Provider (${providerIndex + 1}/${Math.max(1, providers.length)})`,
+      icon: GLYPHS.brand
+    },
     { value: "back", label: "Back to Episodes", icon: GLYPHS.cross }
   ];
   const cardWidth = Math.min(72, layout.contentWidth);
@@ -5740,6 +5746,7 @@ function App({ version, initialQuery = "" }) {
   const playerProcRef = useRef6(null);
   const playerTrackerRef = useRef6(null);
   const playingMetaRef = useRef6(null);
+  const switchGenRef = useRef6(0);
   const [loggedIn, setLoggedIn] = useState13(() => isLoggedIn());
   const [username, setUsername] = useState13(() => getUsername());
   const [userPhotoUrl, setUserPhotoUrl] = useState13(null);
@@ -6552,13 +6559,21 @@ function App({ version, initialQuery = "" }) {
           const prevState = prevTracker?.getState();
           playerTrackerRef.current = null;
           playerProcRef.current = null;
+          const gen = ++switchGenRef.current;
           const nextIdx = (playingProviderIndex + 1) % playingProviders.length;
+          const nextProv = playingProviders[nextIdx];
           setPlayingProviderIndex(nextIdx);
+          setStatus({
+            message: `Switching to ${nextProv?.name || "next provider"} (${nextIdx + 1}/${playingProviders.length})...`,
+            type: "info",
+            loading: true
+          });
           const meta = playingMetaRef.current;
           void stopActivePlayback(prevTracker, prevProc).then((stoppedState) => {
+            if (switchGenRef.current !== gen) return;
             const resumeState = stoppedState || prevState;
             void launchProviderPlayback({
-              provider: playingProviders[nextIdx],
+              provider: nextProv,
               providerIndex: nextIdx,
               providerList: playingProviders,
               attempts: playingAttempts,
@@ -6571,19 +6586,23 @@ function App({ version, initialQuery = "" }) {
               initialWatchTime: resumeState?.watchTime || 0,
               initialDuration: resumeState?.duration || 0,
               onProcess: (p) => {
-                playerProcRef.current = p;
+                if (switchGenRef.current === gen) playerProcRef.current = p;
               },
               onTracker: (t) => {
-                playerTrackerRef.current = t;
+                if (switchGenRef.current === gen) playerTrackerRef.current = t;
               },
               onProgress: (st) => {
-                if (meta) persistPlaybackProgress(meta, st, false);
+                if (switchGenRef.current === gen && meta) persistPlaybackProgress(meta, st, false);
               },
               onPlaybackClose: (st) => {
-                if (meta) persistPlaybackProgress(meta, st, true);
+                if (switchGenRef.current === gen && meta) persistPlaybackProgress(meta, st, true);
               },
-              onProviderSwitch: setPlayingProviderIndex,
-              onStatus: (msg, type, loading = false) => setStatus({ message: msg, type, loading })
+              onProviderSwitch: (idx) => {
+                if (switchGenRef.current === gen) setPlayingProviderIndex(idx);
+              },
+              onStatus: (msg, type, loading = false) => {
+                if (switchGenRef.current === gen) setStatus({ message: msg, type, loading });
+              }
             });
           });
         }
@@ -6757,7 +6776,7 @@ function App({ version, initialQuery = "" }) {
 var VERSION = "unknown";
 try {
   if (true) {
-    VERSION = "8.3.0";
+    VERSION = "8.3.1";
   } else {
     const pkgPath = path8.join(path8.dirname(fileURLToPath(import.meta.url)), "package.json");
     if (fs.existsSync(pkgPath)) {

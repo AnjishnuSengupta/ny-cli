@@ -30,12 +30,19 @@ export function PlayingScreen({
   onAction,
 }: PlayingScreenProps) {
   const activeProvider = providers[providerIndex];
+  const nextProvider = providers.length > 1 ? providers[(providerIndex + 1) % providers.length] : null;
   const items: ListItem[] = [
     { value: 'pause', label: paused ? 'Resume Player' : 'Pause Player', icon: paused ? GLYPHS.play : GLYPHS.pause },
     { value: 'next', label: 'Next Episode', icon: GLYPHS.play },
     { value: 'prev', label: 'Previous Episode', icon: GLYPHS.hollow },
     { value: 'download', label: 'Download This Episode', icon: GLYPHS.download },
-    { value: 'provider', label: `Switch Provider (${providerIndex + 1}/${Math.max(1, providers.length)})`, icon: GLYPHS.brand },
+    {
+      value: 'provider',
+      label: nextProvider
+        ? `Switch Provider -> ${nextProvider.name} (${providerIndex + 1}/${providers.length})`
+        : `Single Provider (${providerIndex + 1}/${Math.max(1, providers.length)})`,
+      icon: GLYPHS.brand,
+    },
     { value: 'back', label: 'Back to Episodes', icon: GLYPHS.cross },
   ];
 
