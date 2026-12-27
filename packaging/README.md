@@ -28,7 +28,7 @@ packaging/
 | **Cross-platform** | npm / npx | Live | `package.json` |
 | **Arch Linux** | AUR (`yay` / `paru`) | Active | `PKGBUILD` + `aur-publish.yml` |
 | **Debian / Ubuntu / Mint** | APT (`gh-pages`) + `.deb` | Active | `debian/` + `release.yml` |
-| **Fedora / RHEL / Nobara** | `.rpm` (+ optional COPR) | Prepared / Release RPM live | `packaging/copr/ny-cli.spec` |
+| **Fedora / RHEL / Nobara / Amazon Linux** | COPR (`onepunchman/ny-cli`) + `.rpm` | Active (auto-rebuild webhook) | `packaging/copr/ny-cli.spec` |
 | **macOS & Linuxbrew** | Homebrew Tap | Active (`AnjishnuSengupta/homebrew-tap`) | `packaging/homebrew/Formula/ny-cli.rb` |
 | **Windows** | Scoop (direct from `ny-cli`) | Live on `main` | `bucket/ny-cli.json` |
 | **Nix / NixOS** | Nix Flake | Prepared (update `npmDepsHash`) | `flake.nix` |

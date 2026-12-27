@@ -214,15 +214,14 @@ sudo apt update && sudo apt install ny-cli
 
 *(Or download the `.deb` directly from [GitHub Releases](https://github.com/AnjishnuSengupta/ny-cli/releases) and run `sudo apt install ./ny-cli_*.deb`.)*
 
-#### Method 5: Fedora / RHEL / Nobara (RPM)
-
-Download `ny-cli-*.rpm` from [GitHub Releases](https://github.com/AnjishnuSengupta/ny-cli/releases) and install:
+#### Method 5: Fedora / RHEL / CentOS Stream / AlmaLinux / Rocky / Nobara / Amazon Linux (COPR / RPM)
 
 ```bash
-sudo dnf install ./ny-cli-*.rpm
+sudo dnf copr enable onepunchman/ny-cli
+sudo dnf install ny-cli
 ```
 
-*(See [`packaging/copr/README.md`](packaging/copr/README.md) for optional COPR auto-builds.)*
+*(Auto-rebuilds across `x86_64` and `aarch64` for Fedora 43/44/45/Rawhide, EPEL 9/10, and Amazon Linux 2023. You can also download `ny-cli-*.rpm` directly from [GitHub Releases](https://github.com/AnjishnuSengupta/ny-cli/releases) and run `sudo dnf install ./ny-cli-*.rpm`.)*
 
 #### Method 6: Nix / NixOS (Flake)
 
