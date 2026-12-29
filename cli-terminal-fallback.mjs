@@ -1923,7 +1923,6 @@ function getNyanimeApiBases() {
   return [...new Set([
     envBase,
     "https://www.nyanime.qd.je",
-    "https://nyanime.qzz.io",
     "https://nyanime-5nwv.onrender.com"
   ].filter(Boolean))];
 }
@@ -2196,7 +2195,47 @@ function mergeTwoEntries(base, winner, fallback) {
     ...winner.malId || fallback.malId ? { malId: winner.malId || fallback.malId } : {}
   };
 }
-function reconcileHistoryLists(localEntries = [], cloudEntries = []) {
+var TOMBSTONE_MAX = 100;
+var TOMBSTONE_TTL_MS = 90 * 24 * 60 * 60 * 1e3;
+function pruneTombstones(raw, now = Date.now()) {
+  if (!Array.isArray(raw)) return [];
+  const cutoff = now - TOMBSTONE_TTL_MS;
+  return raw.map((t) => {
+    if (!t || typeof t !== "object") return null;
+    const deletedAt = parseEpochMs(t.deletedAt);
+    if (!deletedAt || deletedAt < cutoff) return null;
+    return {
+      ...t,
+      deletedAt
+    };
+  }).filter(Boolean).sort((a, b) => b.deletedAt - a.deletedAt).slice(0, TOMBSTONE_MAX);
+}
+function entryMatchesTombstone(entry, tombstone) {
+  const entryKeys = new Set(buildHistoryMatchKeys(entry));
+  const tombEntry = {
+    id: tombstone.animeSlug || (tombstone.anilistId ? `anilist::${tombstone.anilistId}` : tombstone.malId ? `mal::${tombstone.malId}` : String(tombstone.animeId || "")),
+    anilistId: tombstone.anilistId || 0,
+    malId: tombstone.malId || 0,
+    title: tombstone.animeTitle || ""
+  };
+  for (const k of buildHistoryMatchKeys(tombEntry)) {
+    if (entryKeys.has(k)) return true;
+  }
+  return false;
+}
+function isEntryTombstoned(entry, tombstones = [], historyClearedAt = 0) {
+  const ts = Number(entry?.timestamp) || 0;
+  if (historyClearedAt > 0 && ts > 0 && ts <= historyClearedAt) return true;
+  for (const t of tombstones) {
+    if (entryMatchesTombstone(entry, t) && (!ts || ts <= Number(t.deletedAt || 0))) {
+      return true;
+    }
+  }
+  return false;
+}
+function reconcileHistoryLists(localEntries = [], cloudEntries = [], options = {}) {
+  const tombstones = pruneTombstones(options?.tombstones);
+  const historyClearedAt = parseEpochMs(options?.historyClearedAt);
   const entries = [];
   const keyToIdx = /* @__PURE__ */ new Map();
   const registerEntry = (entry) => {
@@ -2213,8 +2252,13 @@ function reconcileHistoryLists(localEntries = [], cloudEntries = []) {
     }
     return -1;
   };
+  let removedFromLocal = 0;
   for (const local of localEntries) {
     if (!local?.id || !local?.title) continue;
+    if (isEntryTombstoned(local, tombstones, historyClearedAt)) {
+      removedFromLocal++;
+      continue;
+    }
     const matchIdx = findMatchIdx(local);
     if (matchIdx < 0) {
       registerEntry(local);
@@ -2229,6 +2273,7 @@ function reconcileHistoryLists(localEntries = [], cloudEntries = []) {
   const matchedLocalIndices = /* @__PURE__ */ new Set();
   for (const cloud of cloudEntries) {
     if (!cloud?.id || !cloud?.title) continue;
+    if (isEntryTombstoned(cloud, tombstones, historyClearedAt)) continue;
     const matchIdx = findMatchIdx(cloud);
     if (matchIdx < 0) {
       const newIdx = registerEntry(cloud);
@@ -2254,6 +2299,7 @@ function reconcileHistoryLists(localEntries = [], cloudEntries = []) {
   }
   const toPushToCloud = [];
   entries.forEach((entry, idx) => {
+    if (isEntryTombstoned(entry, tombstones, historyClearedAt)) return;
     const cloudMatch = cloudByMatchIdx.get(idx);
     if (!cloudMatch) {
       toPushToCloud.push(entry);
@@ -2274,7 +2320,7 @@ function reconcileHistoryLists(localEntries = [], cloudEntries = []) {
     ...e.malId ? { malId: e.malId } : {}
   })).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
   toPushToCloud.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-  return { merged, pulledFromCloud, toPushToCloud };
+  return { merged, pulledFromCloud, removedFromLocal, toPushToCloud };
 }
 function makeTimeoutSignal(ms) {
   return typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(ms) : void 0;
@@ -2454,7 +2500,7 @@ async function backfillPlaceholderTitles(entries, fetchImpl = globalThis.fetch) 
     return entries;
   }
 }
-async function fetchCloudHistoryFromFirestore({ uid, auth, fetchImpl = globalThis.fetch }) {
+async function fetchCloudHistoryStateFromFirestore({ uid, auth, fetchImpl = globalThis.fetch }) {
   let idToken = auth.idToken || "";
   if (!idToken && auth.refreshToken) {
     idToken = await refreshFirebaseIdToken({ auth, fetchImpl });
@@ -2480,20 +2526,27 @@ async function fetchCloudHistoryFromFirestore({ uid, auth, fetchImpl = globalThi
   if (!res.ok) return null;
   const doc = await res.json();
   const rawList = decodeFirestoreValue(doc?.fields?.history) || [];
-  if (!Array.isArray(rawList)) return [];
-  const normalized = rawList.map(normalizeCloudHistoryRecord).filter(Boolean);
-  return backfillPlaceholderTitles(normalized, fetchImpl);
+  const rawTombstones = decodeFirestoreValue(doc?.fields?.historyTombstones) || [];
+  const historyClearedAt = parseEpochMs(decodeFirestoreValue(doc?.fields?.historyClearedAt));
+  const normalized = Array.isArray(rawList) ? rawList.map(normalizeCloudHistoryRecord).filter(Boolean) : [];
+  const history = await backfillPlaceholderTitles(normalized, fetchImpl);
+  return {
+    history,
+    tombstones: pruneTombstones(rawTombstones),
+    historyClearedAt
+  };
 }
-async function fetchCloudHistory(options = {}) {
+async function fetchCloudHistoryState(options = {}) {
   const {
     auth = readAuthState(),
     fetchImpl = globalThis.fetch,
     apiBases = getNyanimeApiBases(),
     skipOnlineCheck = false
   } = options;
+  const empty = { history: [], tombstones: [], historyClearedAt: 0 };
   const uid = auth?.uid;
-  if (!uid) return [];
-  if (!skipOnlineCheck && !await isOnline(fetchImpl)) return [];
+  if (!uid) return empty;
+  if (!skipOnlineCheck && !await isOnline(fetchImpl)) return empty;
   let currentAuth = { ...auth };
   for (const base of apiBases) {
     try {
@@ -2510,17 +2563,21 @@ async function fetchCloudHistory(options = {}) {
       if (!response.ok) continue;
       const data = await response.json();
       if (data?.success && Array.isArray(data.history)) {
-        return data.history.map(normalizeCloudHistoryRecord).filter(Boolean);
+        return {
+          history: data.history.map(normalizeCloudHistoryRecord).filter(Boolean),
+          tombstones: pruneTombstones(data.tombstones),
+          historyClearedAt: parseEpochMs(data.historyClearedAt)
+        };
       }
     } catch {
     }
   }
   try {
-    const fsHistory = await fetchCloudHistoryFromFirestore({ uid, auth: currentAuth, fetchImpl });
-    if (Array.isArray(fsHistory)) return fsHistory;
+    const fsState = await fetchCloudHistoryStateFromFirestore({ uid, auth: currentAuth, fetchImpl });
+    if (fsState) return fsState;
   } catch {
   }
-  return [];
+  return empty;
 }
 function buildFirestoreHistoryObject(entry) {
   const { anilistId, malId } = extractIdsFromEntry(entry);
@@ -2568,20 +2625,27 @@ async function syncEntriesToFirestore({ entries, uid, auth, fetchImpl = globalTh
     }
   }
   let existingRaw = [];
+  let existingTombstones = [];
   let docExists = false;
   if (getRes.ok) {
     docExists = true;
     const doc = await getRes.json();
     const decoded = decodeFirestoreValue(doc?.fields?.history);
     if (Array.isArray(decoded)) existingRaw = decoded;
+    existingTombstones = pruneTombstones(decodeFirestoreValue(doc?.fields?.historyTombstones));
   } else if (getRes.status !== 404) {
     return false;
   }
   const nextHistory = [...existingRaw];
+  let nextTombstones = [...existingTombstones];
   for (const entry of entries) {
     const nextItem = buildFirestoreHistoryObject(entry);
     const { anilistId, malId } = extractIdsFromEntry(entry);
     const titleKey = normalizeTitleKey(entry.title);
+    const entryMs = Number(entry.timestamp) || Date.now();
+    nextTombstones = nextTombstones.filter(
+      (t) => !(entryMatchesTombstone(entry, t) && entryMs > Number(t.deletedAt || 0))
+    );
     const existingIdx = nextHistory.findIndex((item) => {
       if (!item || typeof item !== "object") return false;
       const itemNum = Number(item.animeId) || 0;
@@ -2611,15 +2675,21 @@ async function syncEntriesToFirestore({ entries, uid, auth, fetchImpl = globalTh
       })
     }
   };
-  const patchUrl = docExists ? `${docUrl}&updateMask.fieldPaths=history` : docUrl;
-  const fields = docExists ? { history: encodedHistory } : {
+  const encodedTombstones = {
+    arrayValue: {
+      values: nextTombstones.slice(0, TOMBSTONE_MAX).map((t) => encodeFirestoreValue(t))
+    }
+  };
+  const patchUrl = docExists ? `${docUrl}&updateMask.fieldPaths=history&updateMask.fieldPaths=historyTombstones` : docUrl;
+  const fields = docExists ? { history: encodedHistory, historyTombstones: encodedTombstones } : {
     id: { stringValue: uid },
     username: { stringValue: auth?.username || "Animator" },
     email: { stringValue: "" },
     createdAt: { timestampValue: (/* @__PURE__ */ new Date()).toISOString() },
     watchlist: { arrayValue: { values: [] } },
     favorites: { arrayValue: { values: [] } },
-    history: encodedHistory
+    history: encodedHistory,
+    historyTombstones: encodedTombstones
   };
   const patchRes = await fetchImpl(patchUrl, {
     method: "PATCH",
@@ -2694,11 +2764,15 @@ async function mergeCloudHistory(options = {}) {
   }
   try {
     const localHistory = readHistoryFile(historyPath);
-    const cloudHistory = await fetchCloudHistory({ auth, fetchImpl, apiBases, skipOnlineCheck: true });
-    const { merged, pulledFromCloud, toPushToCloud } = reconcileHistoryLists(localHistory, cloudHistory);
+    const cloudState = await fetchCloudHistoryState({ auth, fetchImpl, apiBases, skipOnlineCheck: true });
+    const { merged, pulledFromCloud, removedFromLocal, toPushToCloud } = reconcileHistoryLists(
+      localHistory,
+      cloudState.history,
+      { tombstones: cloudState.tombstones, historyClearedAt: cloudState.historyClearedAt }
+    );
     const localSnapshot = JSON.stringify(localHistory);
     const mergedSnapshot = JSON.stringify(merged.slice(0, localHistory.length));
-    if (pulledFromCloud > 0 || merged.length > 0 && localSnapshot !== mergedSnapshot) {
+    if (removedFromLocal > 0 || pulledFromCloud > 0 || localSnapshot !== mergedSnapshot) {
       writeHistoryFile(merged, historyPath);
       syncProgressFileFromHistory(merged, progressPath);
     }
@@ -2755,16 +2829,24 @@ async function mergeCloudHistory(options = {}) {
       }
     }
     let message = "Cloud sync up to date";
-    if (pulledFromCloud > 0 && pushedCount > 0) {
-      message = `Synced \u2193${pulledFromCloud} from cloud \xB7 \u2191${pushedCount} to cloud`;
-    } else if (pulledFromCloud > 0) {
-      message = `Synced ${pulledFromCloud} item(s) from cloud`;
-    } else if (pushedCount > 0) {
-      message = `Uploaded ${pushedCount} local item(s) to cloud`;
+    const parts = [];
+    if (pulledFromCloud > 0) parts.push(`pulled ${pulledFromCloud}`);
+    if (removedFromLocal > 0) parts.push(`removed ${removedFromLocal}`);
+    if (pushedCount > 0) parts.push(`uploaded ${pushedCount}`);
+    if (parts.length > 0) {
+      if (pulledFromCloud > 0 && pushedCount === 0 && removedFromLocal === 0) {
+        message = `Synced ${pulledFromCloud} item(s) from cloud`;
+      } else if (pushedCount > 0 && pulledFromCloud === 0 && removedFromLocal === 0) {
+        message = `Uploaded ${pushedCount} local item(s) to cloud`;
+      } else if (removedFromLocal > 0 && pulledFromCloud === 0 && pushedCount === 0) {
+        message = `Removed ${removedFromLocal} deleted item(s) from local history`;
+      } else {
+        message = `Cloud sync complete (${parts.join(", ")})`;
+      }
     }
-    return { added: pulledFromCloud, pushed: pushedCount, message };
+    return { added: pulledFromCloud, removed: removedFromLocal, pushed: pushedCount, message };
   } catch {
-    return { added: 0, pushed: 0, message: "Cloud sync failed" };
+    return { added: 0, removed: 0, pushed: 0, message: "Cloud sync failed" };
   }
 }
 function startOAuthLoopbackServer(callbacks) {
@@ -2810,7 +2892,7 @@ function startOAuthLoopbackServer(callbacks) {
     <p>Sign in with your NyAnime account (www.nyanime.qd.je) to sync your watch history.</p>
     <div id="ui"></div>
     <div id="loader">Loading sign-in...</div>
-    <div id="ok" class="ok">\u2713 Successfully authorized! You may return to your terminal.</div>
+    <div id="ok" class="ok">Successfully authorized. You may return to your terminal.</div>
   </div>
   <script>
     firebase.initializeApp({
@@ -3188,13 +3270,18 @@ function buildSyncplayArgs({
 }
 
 // src/services/player.ts
+function findCommandOnPath(cmd) {
+  const checker = os6.platform() === "win32" ? "where" : "which";
+  try {
+    const result = spawnSync3(checker, [cmd], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    if (result.status === 0 && result.stdout.trim()) return cmd;
+  } catch {
+  }
+  return null;
+}
 function getPlayerCommand() {
   for (const cmd of ["mpv", "vlc", "iina"]) {
-    try {
-      const result = spawnSync3("which", [cmd], { encoding: "utf8" });
-      if (result.status === 0 && result.stdout.trim()) return cmd;
-    } catch {
-    }
+    if (findCommandOnPath(cmd)) return cmd;
   }
   return null;
 }
@@ -6776,7 +6863,7 @@ function App({ version, initialQuery = "" }) {
 var VERSION = "unknown";
 try {
   if (true) {
-    VERSION = "8.3.1";
+    VERSION = "8.3.2";
   } else {
     const pkgPath = path8.join(path8.dirname(fileURLToPath(import.meta.url)), "package.json");
     if (fs.existsSync(pkgPath)) {

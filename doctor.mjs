@@ -31,14 +31,22 @@ async function findFreePort(preferred = 43299) {
 }
 
 function checkTool(cmd) {
-  try {
-    const flag = cmd === 'ffmpeg' ? '-version' : '--version';
-    const res = spawnSync(cmd, [flag], { stdio: 'pipe' });
-    if (res.status === 0) {
-      const line = (res.stdout.toString() || res.stderr.toString()).trim().split('\n')[0];
-      return { present: true, info: line.slice(0, 45) };
-    }
-  } catch {}
+  const candidates = process.platform === 'win32'
+    ? (cmd === 'webtorrent' ? ['webtorrent.cmd', 'webtorrent'] : [cmd, `${cmd}.exe`, `${cmd}.cmd`])
+    : [cmd];
+  const flag = cmd === 'ffmpeg' ? '-version' : '--version';
+  for (const bin of candidates) {
+    try {
+      const res = spawnSync(bin, [flag], {
+        stdio: 'pipe',
+        shell: process.platform === 'win32' && bin.endsWith('.cmd'),
+      });
+      if (res.status === 0) {
+        const line = (res.stdout.toString() || res.stderr.toString()).trim().split('\n')[0];
+        return { present: true, info: line.slice(0, 45) };
+      }
+    } catch {}
+  }
   return { present: false };
 }
 

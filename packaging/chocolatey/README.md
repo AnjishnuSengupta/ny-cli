@@ -10,7 +10,7 @@ This directory contains a ready-to-publish Chocolatey package wrapping `@anjishn
    cd packaging\chocolatey
    choco pack ny-cli.nuspec
    choco apikey --key <YOUR_API_KEY> --source https://push.chocolatey.org/
-   choco push ny-cli.8.2.0.nupkg --source https://push.chocolatey.org/
+   choco push ny-cli.8.3.2.nupkg --source https://push.chocolatey.org/
    ```
 
 ## User Installation

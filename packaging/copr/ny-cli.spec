@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           ny-cli
-Version:        8.3.1
+Version:        8.3.2
 Release:        1%{?dist}
 Summary:        Beautiful terminal anime streaming client with artwork display and cloud sync
 
@@ -48,6 +48,12 @@ install -Dm644 README.md %{buildroot}%{_docdir}/%{name}/README.md
 %{_prefix}/lib/node_modules/@anjishnusengupta/ny-cli
 
 %changelog
+* Wed Dec 30 2026 Anjishnu Sengupta <itsaemail@duck.com> - 8.3.2-1
+- Release v8.3.2
+- Respect cloud deletion tombstones and historyClearedAt during Continue Watching sync
+- Harden Windows install.ps1, Chocolatey, Scoop, and Windows command lookups (where/npm.cmd)
+- Auto-update Scoop and Homebrew manifests directly from verified GitHub Release tarballs
+
 * Sun Dec 27 2026 Anjishnu Sengupta <itsaemail@duck.com> - 8.2.0-1
 - Release v8.2.0
 - Fix native Kitty/iTerm2/Sixel poster vanish/reappear flicker via Ink 8 incrementalRendering and direct cell-only border/cursor animations

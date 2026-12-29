@@ -6,6 +6,11 @@ on:
       - 'v*'
       - '[0-9]*'
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Optional version override (e.g. 8.3.2) when re-running manually'
+        required: false
+        type: string
 
 jobs:
   verify:
@@ -303,8 +308,8 @@ jobs:
           git push -u origin gh-pages
 
   update-homebrew-tap:
-    needs: [verify, verify-root-prefix]
-    if: startsWith(github.ref, 'refs/tags/')
+    needs: [release, build-tarball]
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     env:
       TAP_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
@@ -319,25 +324,27 @@ jobs:
             echo "TAP_GITHUB_TOKEN secret not configured; skipping Homebrew tap auto-update."
           fi
 
+      - name: Download npm tarball artifact
+        if: steps.check.outputs.enabled == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: npm-tarball
+          path: incoming-tarball
+
       - name: Update AnjishnuSengupta/homebrew-tap
         if: steps.check.outputs.enabled == 'true'
         run: |
           set -euo pipefail
-          VERSION="${GITHUB_REF_NAME#v}"
-          URL="https://registry.npmjs.org/@anjishnusengupta/ny-cli/-/ny-cli-${VERSION}.tgz"
-          SHA=""
-          for i in 1 2 3 4 5; do
-            if curl -fsSL "$URL" -o /tmp/ny-cli.tgz; then
-              SHA=$(sha256sum /tmp/ny-cli.tgz | awk '{print $1}')
-              break
-            fi
-            echo "Waiting for npm tarball (${i}/5)..."
-            sleep 15
-          done
-          if [ -z "$SHA" ]; then
-            echo "Tarball not yet available on npmjs.org; skipping tap update."
-            exit 0
+          INPUT_VER="${{ inputs.version }}"
+          if [ -n "$INPUT_VER" ]; then
+            VERSION="${INPUT_VER#v}"
+          else
+            VERSION="${GITHUB_REF_NAME#v}"
           fi
+          TGZ=$(ls -1 incoming-tarball/*.tgz | head -n 1)
+          TGZ_NAME=$(basename "$TGZ")
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/${TGZ_NAME}"
+          SHA=$(sha256sum "$TGZ" | awk '{print $1}')
 
           git clone "https://x-access-token:${TAP_TOKEN}@github.com/AnjishnuSengupta/homebrew-tap.git" tap
           cd tap
@@ -351,8 +358,8 @@ jobs:
           git push origin main
 
   update-scoop-manifest:
-    needs: [verify, verify-root-prefix]
-    if: startsWith(github.ref, 'refs/tags/')
+    needs: [release, build-tarball]
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -362,24 +369,25 @@ jobs:
           ref: main
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Update bucket/ny-cli.json from published npm tarball
+      - name: Download npm tarball artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: npm-tarball
+          path: incoming-tarball
+
+      - name: Update bucket/ny-cli.json from verified GitHub Release tarball
         run: |
           set -euo pipefail
-          VERSION="${GITHUB_REF_NAME#v}"
-          URL="https://registry.npmjs.org/@anjishnusengupta/ny-cli/-/ny-cli-${VERSION}.tgz"
-          SHA=""
-          for i in 1 2 3 4 5; do
-            if curl -fsSL "$URL" -o /tmp/ny-cli-scoop.tgz; then
-              SHA=$(sha256sum /tmp/ny-cli-scoop.tgz | awk '{print $1}')
-              break
-            fi
-            echo "Waiting for npm tarball (${i}/5)..."
-            sleep 15
-          done
-          if [ -z "$SHA" ]; then
-            echo "Tarball not yet available on npmjs.org; skipping Scoop manifest update."
-            exit 0
+          INPUT_VER="${{ inputs.version }}"
+          if [ -n "$INPUT_VER" ]; then
+            VERSION="${INPUT_VER#v}"
+          else
+            VERSION="${GITHUB_REF_NAME#v}"
           fi
+          TGZ=$(ls -1 incoming-tarball/*.tgz | head -n 1)
+          TGZ_NAME=$(basename "$TGZ")
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/${TGZ_NAME}"
+          SHA=$(sha256sum "$TGZ" | awk '{print $1}')
 
           VERSION="$VERSION" URL="$URL" SHA="$SHA" node -e '
             const fs = require("fs");

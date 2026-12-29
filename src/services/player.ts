@@ -20,12 +20,18 @@ import { getJson } from './api.js';
 import { getAnime4kShaders, getLocalEpisodePath, isAnime4kInstalled } from './storage.js';
 import { getAnimeDisplayTitle } from '../tui/theme.js';
 
+function findCommandOnPath(cmd: string): string | null {
+  const checker = os.platform() === 'win32' ? 'where' : 'which';
+  try {
+    const result = spawnSync(checker, [cmd], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    if (result.status === 0 && result.stdout.trim()) return cmd;
+  } catch {}
+  return null;
+}
+
 export function getPlayerCommand(): string | null {
   for (const cmd of ['mpv', 'vlc', 'iina']) {
-    try {
-      const result = spawnSync('which', [cmd], { encoding: 'utf8' });
-      if (result.status === 0 && result.stdout.trim()) return cmd;
-    } catch {}
+    if (findCommandOnPath(cmd)) return cmd;
   }
   return null;
 }

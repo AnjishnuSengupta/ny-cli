@@ -593,9 +593,12 @@ export async function handleUpdate({ flags, pkgVersion, packageRoot }) {
 
 function resolvePlayerBin(preferred) {
   if (preferred && preferred !== 'auto') return preferred;
+  const checker = os.platform() === 'win32' ? 'where' : 'which';
   for (const cand of ['mpv', 'vlc', 'iina']) {
-    const r = spawnSync('which', [cand], { encoding: 'utf8' });
-    if (r.status === 0 && r.stdout.trim()) return cand;
+    try {
+      const r = spawnSync(checker, [cand], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+      if (r.status === 0 && r.stdout.trim()) return cand;
+    } catch {}
   }
   return 'mpv';
 }

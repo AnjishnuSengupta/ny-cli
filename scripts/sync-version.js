@@ -8,6 +8,7 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 
 const pkgJson = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
 const version = pkgJson.version;
+const ghTarballUrl = `https://github.com/AnjishnuSengupta/ny-cli/releases/download/v${version}/anjishnusengupta-ny-cli-${version}.tgz`;
 console.log(`[sync-version] Syncing to version: ${version}`);
 
 // 1. Update PKGBUILD: only update pkgver
@@ -78,4 +79,36 @@ if (fs.existsSync(chocoInstallPath)) {
   content = content.replace(/@anjishnusengupta\/ny-cli@[^'"\s]+/, `@anjishnusengupta/ny-cli@${version}`);
   fs.writeFileSync(chocoInstallPath, content, 'utf8');
   console.log(`[sync-version] Updated chocolateyInstall.ps1 version=${version}`);
+}
+
+// 7. Update Homebrew formula version & release tarball URL
+const brewFormulaPath = path.join(ROOT_DIR, 'packaging', 'homebrew', 'Formula', 'ny-cli.rb');
+if (fs.existsSync(brewFormulaPath)) {
+  let content = fs.readFileSync(brewFormulaPath, 'utf8');
+  content = content.replace(/url\s+"[^"]+"/, `url "${ghTarballUrl}"`);
+  content = content.replace(/assert_match\s+"[^"]+",\s*output/, `assert_match "${version}", output`);
+  fs.writeFileSync(brewFormulaPath, content, 'utf8');
+  console.log(`[sync-version] Updated packaging/homebrew/Formula/ny-cli.rb to ${version}`);
+}
+
+// 8. Update Scoop manifest version & GitHub release tarball URL (CI updates hash from release artifact)
+const scoopPath = path.join(ROOT_DIR, 'bucket', 'ny-cli.json');
+if (fs.existsSync(scoopPath)) {
+  const m = JSON.parse(fs.readFileSync(scoopPath, 'utf8'));
+  m.version = version;
+  m.url = ghTarballUrl;
+  fs.writeFileSync(scoopPath, JSON.stringify(m, null, 4) + '\n', 'utf8');
+  console.log(`[sync-version] Updated bucket/ny-cli.json to ${version}`);
+}
+
+// 9. Update README.md release badge
+const readmePath = path.join(ROOT_DIR, 'README.md');
+if (fs.existsSync(readmePath)) {
+  let content = fs.readFileSync(readmePath, 'utf8');
+  content = content.replace(
+    /https:\/\/img\.shields\.io\/badge\/v[0-9]+\.[0-9]+\.[0-9]+-/,
+    `https://img.shields.io/badge/v${version}-`,
+  );
+  fs.writeFileSync(readmePath, content, 'utf8');
+  console.log(`[sync-version] Updated README.md release badge to v${version}`);
 }

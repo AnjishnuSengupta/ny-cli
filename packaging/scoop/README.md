@@ -11,10 +11,10 @@ scoop install nyanime/ny-cli
 
 ## Release Maintenance
 
-When releasing a new version (e.g. `8.2.0`):
+When releasing a new version (e.g. `8.3.2`):
 1. Compute the SHA-256 checksum of the published npm tarball:
    ```powershell
-   (Invoke-WebRequest "https://registry.npmjs.org/@anjishnusengupta/ny-cli/-/ny-cli-8.2.0.tgz" -UseBasicParsing).RawContentStream | Get-FileHash -Algorithm SHA256
+   (Invoke-WebRequest "https://github.com/AnjishnuSengupta/ny-cli/releases/download/v8.3.2/anjishnusengupta-ny-cli-8.3.2.tgz" -UseBasicParsing).RawContentStream | Get-FileHash -Algorithm SHA256
    ```
 2. Update `version`, `url`, and `hash` in `bucket/ny-cli.json` (at the repository root).
 3. Commit and push to `main`.

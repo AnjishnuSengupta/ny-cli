@@ -1,5 +1,5 @@
 ﻿# NY-CLI Windows Installation Script
-# Universal installer for Windows (PowerShell)
+# Universal installer for Windows (PowerShell 5.1+ / PowerShell 7+)
 # Usage: irm https://raw.githubusercontent.com/AnjishnuSengupta/ny-cli/main/install.ps1 | iex
 
 param(
@@ -8,193 +8,249 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+try {
+    [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+} catch {}
+
+function Refresh-SessionPath {
+    $machine = [System.Environment]::GetEnvironmentVariable("Path", "Machine")
+    $user = [System.Environment]::GetEnvironmentVariable("Path", "User")
+    $parts = @($machine, $user) | Where-Object { $_ -and $_.Trim() -ne "" }
+    if ($parts.Count -gt 0) {
+        $env:Path = ($parts -join ";")
+    }
+}
+
+function Resolve-NpmCommand {
+    $cmd = Get-Command npm.cmd -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    $fallback = Get-Command npm -ErrorAction SilentlyContinue
+    if ($fallback) { return $fallback.Source }
+    foreach ($candidate in @(
+        (Join-Path $env:ProgramFiles "nodejs\npm.cmd"),
+        (Join-Path ${env:ProgramFiles(x86)} "nodejs\npm.cmd")
+    )) {
+        if ($candidate -and (Test-Path $candidate)) { return $candidate }
+    }
+    return $null
+}
+
+function Compare-SemVerSimple {
+    param([string]$Left, [string]$Right)
+    $l = (($Left -replace '^v', '') -replace '-.*$', '').Trim().Split('.')
+    $r = (($Right -replace '^v', '') -replace '-.*$', '').Trim().Split('.')
+    for ($i = 0; $i -lt 3; $i++) {
+        $lv = 0
+        $rv = 0
+        if ($i -lt $l.Count) { [void][int]::TryParse($l[$i], [ref]$lv) }
+        if ($i -lt $r.Count) { [void][int]::TryParse($r[$i], [ref]$rv) }
+        if ($lv -gt $rv) { return 1 }
+        if ($lv -lt $rv) { return -1 }
+    }
+    return 0
+}
+
+function Install-WithFallbacks {
+    param(
+        [string]$Label,
+        [string[]]$WingetIds = @(),
+        [string]$ChocoPkg = "",
+        [string]$ScoopPkg = ""
+    )
+
+    if ($WingetIds.Count -gt 0 -and (Get-Command winget -ErrorAction SilentlyContinue)) {
+        foreach ($id in $WingetIds) {
+            Write-Host "Trying to install $Label via winget ($id)..." -ForegroundColor Cyan
+            try {
+                & winget install -e --id $id --accept-source-agreements --accept-package-agreements
+                if ($LASTEXITCODE -eq 0) {
+                    Refresh-SessionPath
+                    return $true
+                }
+                Write-Host "[WARN] winget failed for $id (exit code $LASTEXITCODE); trying next fallback..." -ForegroundColor Yellow
+            } catch {
+                Write-Host "[WARN] winget threw for ${id}: $($_.Exception.Message)" -ForegroundColor Yellow
+            }
+        }
+    }
+
+    if ($ChocoPkg -and (Get-Command choco -ErrorAction SilentlyContinue)) {
+        Write-Host "Trying to install $Label via Chocolatey ($ChocoPkg)..." -ForegroundColor Cyan
+        try {
+            & choco install $ChocoPkg -y --no-progress
+            if ($LASTEXITCODE -eq 0) {
+                Refresh-SessionPath
+                return $true
+            }
+            Write-Host "[WARN] choco failed for $ChocoPkg (exit code $LASTEXITCODE); trying next fallback..." -ForegroundColor Yellow
+        } catch {
+            Write-Host "[WARN] choco threw for ${ChocoPkg}: $($_.Exception.Message)" -ForegroundColor Yellow
+        }
+    }
+
+    if ($ScoopPkg -and (Get-Command scoop -ErrorAction SilentlyContinue)) {
+        Write-Host "Trying to install $Label via Scoop ($ScoopPkg)..." -ForegroundColor Cyan
+        try {
+            & scoop install $ScoopPkg
+            if ($LASTEXITCODE -eq 0) {
+                Refresh-SessionPath
+                return $true
+            }
+            Write-Host "[WARN] scoop failed for $ScoopPkg (exit code $LASTEXITCODE)." -ForegroundColor Yellow
+        } catch {
+            Write-Host "[WARN] scoop threw for ${ScoopPkg}: $($_.Exception.Message)" -ForegroundColor Yellow
+        }
+    }
+
+    return $false
+}
+
 Write-Host ""
-Write-Host "  ███╗   ██╗██╗   ██╗       ██████╗██╗     ██╗" -ForegroundColor Magenta
-Write-Host "  ████╗  ██║╚██╗ ██╔╝      ██╔════╝██║     ██║" -ForegroundColor Magenta
-Write-Host "  ██╔██╗ ██║ ╚████╔╝ █████╗██║     ██║     ██║" -ForegroundColor Magenta
-Write-Host "  ██║╚██╗██║  ╚██╔╝  ╚════╝██║     ██║     ██║" -ForegroundColor Magenta
-Write-Host "  ██║ ╚████║   ██║         ╚██████╗███████╗██║" -ForegroundColor Magenta
-Write-Host "  ╚═╝  ╚═══╝   ╚═╝          ╚═════╝╚══════╝╚═╝" -ForegroundColor Magenta
-Write-Host ""
-Write-Host "       ⟨ Your Gateway to Anime Streaming ⟩" -ForegroundColor Cyan
-Write-Host "       ─────────────────────────────────────" -ForegroundColor DarkGray
-Write-Host "            www.nyanime.qd.je" -ForegroundColor DarkGray
+Write-Host "  ============================================" -ForegroundColor Magenta
+Write-Host "                   NY-CLI" -ForegroundColor Magenta
+Write-Host "        Your Gateway to Anime Streaming" -ForegroundColor Cyan
+Write-Host "               www.nyanime.qd.je" -ForegroundColor DarkGray
+Write-Host "  ============================================" -ForegroundColor Magenta
 Write-Host ""
 
-# 1. Check Node.js and npm
-Write-Host "Checking Node.js & npm..." -ForegroundColor Cyan
+# 1. Check & install Node.js >= 22 and npm
+Write-Host "Checking Node.js and npm..." -ForegroundColor Cyan
 
 $hasNode = Get-Command node -ErrorAction SilentlyContinue
 if (-not $hasNode) {
     Write-Host "Node.js is not installed. Attempting automatic installation..." -ForegroundColor Yellow
-    $nodeInstalled = $false
-    if (Get-Command winget -ErrorAction SilentlyContinue) {
-        & winget install -e --id OpenJS.NodeJS.LTS --accept-source-agreements --accept-package-agreements
-        if ($LASTEXITCODE -eq 0) { $nodeInstalled = $true }
-    } elseif (Get-Command choco -ErrorAction SilentlyContinue) {
-        & choco install nodejs-lts -y
-        if ($LASTEXITCODE -eq 0) { $nodeInstalled = $true }
-    } elseif (Get-Command scoop -ErrorAction SilentlyContinue) {
-        & scoop install nodejs-lts
-        if ($LASTEXITCODE -eq 0) { $nodeInstalled = $true }
-    }
-    if ($nodeInstalled) {
-        $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
-    } else {
-        Write-Error "Please install Node.js >= 22.0.0 from https://nodejs.org"
+    $nodeInstalled = Install-WithFallbacks -Label "Node.js LTS" -WingetIds @("OpenJS.NodeJS.LTS") -ChocoPkg "nodejs-lts" -ScoopPkg "nodejs-lts"
+    if (-not $nodeInstalled -and -not (Get-Command node -ErrorAction SilentlyContinue)) {
+        Write-Error "Failed to install Node.js automatically. Please install Node.js >= 22.0.0 from https://nodejs.org"
         exit 1
     }
 }
 
 try {
-    $nodeVer = & node -e 'console.log(process.versions.node)'
-    $parts = $nodeVer.Split('.')
-    $major = [int]$parts[0]
+    $nodeVer = (& node -e "console.log(process.versions.node)" | Out-String).Trim()
+    if (-not $nodeVer) {
+        throw "node returned an empty version string"
+    }
+    $major = 0
+    [void][int]::TryParse($nodeVer.Split('.')[0], [ref]$major)
     if ($major -lt 22) {
-        Write-Error "Node.js >= 22.0.0 is required (found v$nodeVer). Please update Node.js."
+        Write-Error "Node.js >= 22.0.0 is required (found v$nodeVer). Please update Node.js from https://nodejs.org"
         exit 1
     }
-    Write-Host "✓ Node.js v$nodeVer" -ForegroundColor Green
+    Write-Host "[OK] Node.js v$nodeVer" -ForegroundColor Green
 } catch {
-    Write-Error "Failed to verify Node.js version."
+    Write-Error "Failed to verify Node.js version: $($_.Exception.Message)"
     exit 1
 }
 
-$hasNpm = Get-Command npm -ErrorAction SilentlyContinue
-if (-not $hasNpm) {
-    Write-Error "npm is not available in PATH."
+$npmCmd = Resolve-NpmCommand
+if (-not $npmCmd) {
+    Write-Error "npm is not available in PATH. Restart your terminal or install Node.js LTS from https://nodejs.org"
     exit 1
 }
-$npmVer = & npm -v
-Write-Host "✓ npm v$npmVer" -ForegroundColor Green
+$npmVer = (& $npmCmd -v 2>$null | Out-String).Trim()
+Write-Host "[OK] npm v$npmVer ($npmCmd)" -ForegroundColor Green
 
-# 2. Check & install mpv and ffmpeg via winget if available
-Write-Host "`nChecking Media Tools (mpv & ffmpeg)..." -ForegroundColor Cyan
+# 2. Check & install mpv and ffmpeg with full winget -> choco -> scoop fallbacks
+Write-Host "`nChecking Media Tools (mpv and ffmpeg)..." -ForegroundColor Cyan
 
 $hasMpv = Get-Command mpv -ErrorAction SilentlyContinue
-if (-not $hasMpv -and (Get-Command winget -ErrorAction SilentlyContinue)) {
-    Write-Host "Installing mpv via winget..." -ForegroundColor Cyan
-    $installed = $false
-    try {
-        & winget install -e --id shinchiro.mpv --accept-source-agreements --accept-package-agreements
-        if ($LASTEXITCODE -eq 0) { $installed = $true }
-    } catch {}
-
-    if (-not $installed) {
-        try {
-            & winget install -e --id io.mpv --accept-source-agreements --accept-package-agreements
-            if ($LASTEXITCODE -eq 0) { $installed = $true }
-        } catch {}
-    }
-
-    if (-not $installed) {
-        try {
-            & winget install -e --id mpv.net --accept-source-agreements --accept-package-agreements
-            if ($LASTEXITCODE -eq 0) { $installed = $true }
-        } catch {}
-    }
-
-    if ($installed) {
-        $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
-        Write-Host "✓ mpv installed" -ForegroundColor Green
-    } else {
-        Write-Host "⚠ mpv installation failed or skipped (you can install mpv manually from https://mpv.io)" -ForegroundColor Yellow
-    }
-} elseif ($hasMpv) {
-    Write-Host "✓ mpv is already installed" -ForegroundColor Green
+if ($hasMpv) {
+    Write-Host "[OK] mpv is already installed" -ForegroundColor Green
 } else {
-    Write-Host "⚠ mpv not detected (install via 'winget install shinchiro.mpv' for video playback)" -ForegroundColor Yellow
+    $mpvInstalled = Install-WithFallbacks -Label "mpv" -WingetIds @("shinchiro.mpv", "io.mpv", "mpv.net") -ChocoPkg "mpvio" -ScoopPkg "mpv"
+    if ($mpvInstalled) {
+        Write-Host "[OK] mpv installed" -ForegroundColor Green
+    } else {
+        Write-Host "[WARN] mpv not installed automatically. Install via 'scoop install mpv', 'winget install shinchiro.mpv', or https://mpv.io" -ForegroundColor Yellow
+    }
 }
 
 $hasFfmpeg = Get-Command ffmpeg -ErrorAction SilentlyContinue
-if (-not $hasFfmpeg -and (Get-Command winget -ErrorAction SilentlyContinue)) {
-    Write-Host "Installing ffmpeg via winget..." -ForegroundColor Cyan
-    try {
-        & winget install -e --id Gyan.FFmpeg --accept-source-agreements --accept-package-agreements
-        if ($LASTEXITCODE -eq 0) {
-            $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
-            Write-Host "✓ ffmpeg installed" -ForegroundColor Green
-        } else {
-            Write-Host "⚠ ffmpeg installation failed or skipped (you can install ffmpeg manually)" -ForegroundColor Yellow
-        }
-    } catch {
-        Write-Host "⚠ ffmpeg installation failed or skipped (you can install ffmpeg manually)" -ForegroundColor Yellow
-    }
-} elseif ($hasFfmpeg) {
-    Write-Host "✓ ffmpeg is already installed" -ForegroundColor Green
-} elseif (Get-Command choco -ErrorAction SilentlyContinue) {
-    & choco install ffmpeg -y | Out-Null
-} elseif (Get-Command scoop -ErrorAction SilentlyContinue) {
-    & scoop install ffmpeg | Out-Null
+if ($hasFfmpeg) {
+    Write-Host "[OK] ffmpeg is already installed" -ForegroundColor Green
 } else {
-    Write-Host "⚠ ffmpeg not detected (install via 'winget install Gyan.FFmpeg' for stream downloading)" -ForegroundColor Yellow
+    $ffmpegInstalled = Install-WithFallbacks -Label "ffmpeg" -WingetIds @("Gyan.FFmpeg") -ChocoPkg "ffmpeg" -ScoopPkg "ffmpeg"
+    if ($ffmpegInstalled) {
+        Write-Host "[OK] ffmpeg installed" -ForegroundColor Green
+    } else {
+        Write-Host "[WARN] ffmpeg not installed automatically. Install via 'scoop install ffmpeg' or 'winget install Gyan.FFmpeg' for downloads" -ForegroundColor Yellow
+    }
 }
 
-# 3. Install ny-cli via npm
-$target = if ($Target) { $Target } elseif ($args.Count -gt 0) { $args[0] } else { "latest" }
+# 3. Resolve package specifier
+$resolvedTarget = if ($Target) { $Target } elseif ($args.Count -gt 0) { $args[0] } else { "latest" }
+$isLocalRepo = $false
+if ($resolvedTarget -eq "latest" -and (Test-Path ".\package.json")) {
+    try {
+        $pkgObj = Get-Content ".\package.json" -Raw -ErrorAction Stop | ConvertFrom-Json
+        if ($pkgObj.name -eq "@anjishnusengupta/ny-cli") {
+            $isLocalRepo = $true
+        }
+    } catch {}
+}
 
-if ($target -eq "latest" -and (Test-Path ".\package.json")) {
-    $content = Get-Content ".\package.json" -Raw -ErrorAction SilentlyContinue
-    if ($content -match '"@anjishnusengupta/ny-cli"') {
-        $pkgSpec = "."
-    } else {
-        $pkgSpec = "@anjishnusengupta/ny-cli@latest"
-    }
-} elseif ($target -match '^[.\\/]' -or $target -match '\.tgz$') {
-    $pkgSpec = $target
-} elseif ($target -match '^v\d') {
-    $cleanVer = $target.Substring(1)
+if ($isLocalRepo) {
+    $pkgSpec = "."
+} elseif ($resolvedTarget -match '^[.\\/]' -or $resolvedTarget -match '\.tgz$') {
+    $pkgSpec = $resolvedTarget
+} elseif ($resolvedTarget -match '^v\d') {
+    $cleanVer = $resolvedTarget.Substring(1)
     $pkgSpec = "@anjishnusengupta/ny-cli@$cleanVer"
-} elseif ($target -match '^@anjishnusengupta/ny-cli') {
-    $pkgSpec = $target
+} elseif ($resolvedTarget -match '^@anjishnusengupta/ny-cli') {
+    $pkgSpec = $resolvedTarget
 } else {
-    $pkgSpec = "@anjishnusengupta/ny-cli@$target"
+    $pkgSpec = "@anjishnusengupta/ny-cli@$resolvedTarget"
 }
 
 if ($pkgSpec -eq "@anjishnusengupta/ny-cli@latest") {
     try {
-        $npmVerStr = (& npm view @anjishnusengupta/ny-cli version 2>$null | Out-String).Trim()
-        $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/AnjishnuSengupta/ny-cli/releases/latest" -TimeoutSec 5 -ErrorAction Stop
-        $ghTag = ($rel.tag_name -replace '^v', '')
+        $npmVerStr = (& $npmCmd view @anjishnusengupta/ny-cli version 2>$null | Out-String).Trim()
+        $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/AnjishnuSengupta/ny-cli/releases/latest" -TimeoutSec 6 -ErrorAction Stop
+        $ghTag = ($rel.tag_name -replace '^v', '').Trim()
         $tgzAsset = $rel.assets | Where-Object { $_.name -like "*.tgz" } | Select-Object -First 1
-        if ($ghTag -and $tgzAsset -and (-not $npmVerStr -or ([version]$ghTag -gt [version]$npmVerStr))) {
+        if ($ghTag -and $tgzAsset -and (-not $npmVerStr -or ((Compare-SemVerSimple $ghTag $npmVerStr) -gt 0))) {
             $pkgSpec = $tgzAsset.browser_download_url
         }
     } catch {}
 }
 
+# 4. Install ny-cli globally via npm.cmd
 Write-Host "`nInstalling ny-cli ($pkgSpec) via npm..." -ForegroundColor Cyan
-& npm install -g --no-fund --no-audit "$pkgSpec"
-
+& $npmCmd install -g --no-fund --no-audit "$pkgSpec"
 if ($LASTEXITCODE -ne 0) {
     Write-Error "npm install -g failed with exit code $LASTEXITCODE"
     exit $LASTEXITCODE
 }
-Write-Host "✓ ny-cli package installed successfully" -ForegroundColor Green
+Write-Host "[OK] ny-cli package installed successfully" -ForegroundColor Green
 
-# 4. Refresh environment PATH and persist if needed
-$env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
-$npmPrefix = (& npm prefix -g 2>$null).Trim()
-$npmBin = Join-Path $npmPrefix ""
-if ($env:Path -notlike "*$npmBin*") {
-    $env:Path = "$npmBin;$env:Path"
+# 5. Refresh environment PATH and persist npm global prefix if missing
+Refresh-SessionPath
+$npmPrefixRaw = (& $npmCmd prefix -g 2>$null | Out-String)
+$npmPrefix = if ($npmPrefixRaw) { ($npmPrefixRaw -split "`r?`n" | Where-Object { $_.Trim() -ne "" } | Select-Object -Last 1).Trim() } else { "" }
+
+if ($npmPrefix) {
+    if ($env:Path -notlike "*$npmPrefix*") {
+        $env:Path = "$npmPrefix;$env:Path"
+    }
+    try {
+        $userPath = [System.Environment]::GetEnvironmentVariable("Path", "User")
+        if (-not $userPath -or $userPath -notlike "*$npmPrefix*") {
+            $newUserPath = if ($userPath) { "$userPath;$npmPrefix" } else { $npmPrefix }
+            [System.Environment]::SetEnvironmentVariable("Path", $newUserPath, "User")
+        }
+    } catch {}
 }
 
-try {
-    $userPath = [System.Environment]::GetEnvironmentVariable("Path", "User")
-    if ($userPath -notlike "*$npmPrefix*") {
-        $newUserPath = if ($userPath) { "$userPath;$npmPrefix" } else { $npmPrefix }
-        [System.Environment]::SetEnvironmentVariable("Path", $newUserPath, "User")
-    }
-} catch {}
-
-# 5. Run diagnostics (prefer .cmd shim so PowerShell ExecutionPolicy never blocks ny-cli.ps1)
+# 6. Run diagnostics (prefer .cmd shim so PowerShell ExecutionPolicy never blocks ny-cli.ps1)
 Write-Host "`nRunning diagnostics (ny-cli --doctor)..." -ForegroundColor Cyan
-$cmdShim = Join-Path $npmPrefix "ny-cli.cmd"
-if (Test-Path $cmdShim) {
+$cmdShim = if ($npmPrefix) { Join-Path $npmPrefix "ny-cli.cmd" } else { "" }
+if ($cmdShim -and (Test-Path $cmdShim)) {
     & $cmdShim --doctor
+} elseif (Get-Command ny-cli.cmd -ErrorAction SilentlyContinue) {
+    & ny-cli.cmd --doctor
 } elseif (Get-Command ny-cli -ErrorAction SilentlyContinue) {
     & ny-cli --doctor
 } else {
-    Write-Host "⚠ ny-cli is installed at $npmPrefix. Please ensure your npm global directory is in PATH." -ForegroundColor Yellow
+    Write-Host "[WARN] ny-cli was installed at '$npmPrefix'. Open a new terminal or add that folder to your PATH." -ForegroundColor Yellow
 }

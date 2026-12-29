@@ -990,7 +990,7 @@ test('Syncplay & Install Detector: generates room codes, invite commands, mpv-wr
   });
   assert.equal(guiArgs.includes('--no-gui'), false, 'Should keep GUI open when host is omitted');
 
-  assert.equal(detectInstallMethod('/opt/homebrew/Cellar/ny-cli/8.3.0/libexec/bin/ny-cli').method, 'homebrew');
+  assert.equal(detectInstallMethod('/opt/homebrew/Cellar/ny-cli/8.3.2/libexec/bin/ny-cli').method, 'homebrew');
   assert.equal(detectInstallMethod('C:\\Users\\dev\\scoop\\apps\\ny-cli\\current\\bin\\ny-cli.mjs').method, 'scoop');
   assert.equal(detectInstallMethod('/nix/store/abc123-ny-cli/bin/ny-cli').method, 'nix');
   assert.equal(detectInstallMethod('/home/user/.npm-global/lib/node_modules/@anjishnusengupta/ny-cli/bin/ny-cli.mjs').method, 'npm');
@@ -1033,4 +1033,199 @@ test('Miruro & Orchestrator: rejects clamped wrong episode numbers and interleav
   assert.equal(interleaved[3].provider, 'miruro');
   // anikoto won the shared URL over miruro's Vid mirror
   assert.equal(interleaved.filter((c) => c.url === 'https://a.test/ep9.m3u8').length, 1);
+});
+
+test('Cloud Sync Tombstones: removes deleted/cleared entries, handles ISO/ms/s deletedAt, filters stale cloud items, and clears tombstone on re-watch', async () => {
+  const {
+    reconcileHistoryLists,
+    mergeCloudHistory,
+    readHistoryFile,
+    writeHistoryFile,
+    getNyanimeApiBases,
+  } = await import('../bin/lib/cloud-sync.mjs');
+
+  assert.equal(getNyanimeApiBases().includes('https://nyanime.qzz.io'), false, 'Deprecated nyanime.qzz.io mirror must be removed');
+
+  const now = Date.now();
+  const oldTs = now - 60_000;
+  const delTs = now - 30_000;
+  const newTs = now - 5_000;
+
+  const frierenOld = {
+    id: 'mal::52991',
+    malId: 52991,
+    title: "Frieren: Beyond Journey's End",
+    episode: 4,
+    timestamp: oldTs,
+    category: 'sub',
+    watchTime: 200,
+    duration: 1440,
+    totalEpisodes: 28,
+  };
+  const narutoOld = {
+    id: 'anilist::20',
+    anilistId: 20,
+    title: 'Naruto',
+    episode: 10,
+    timestamp: oldTs,
+    category: 'sub',
+    watchTime: 300,
+    duration: 1440,
+    totalEpisodes: 220,
+  };
+
+  // 1. Tombstone with ISO deletedAt string removes matching mal:: entry across anilist::/title AND filters stale cloud entry
+  const r1 = reconcileHistoryLists(
+    [frierenOld, narutoOld],
+    [{ ...frierenOld, id: 'anilist::154587', anilistId: 154587 }],
+    {
+      tombstones: [
+        {
+          animeSlug: 'anilist::154587',
+          anilistId: 154587,
+          animeTitle: "Frieren: Beyond Journey's End",
+          deletedAt: new Date(delTs).toISOString(),
+        },
+      ],
+    },
+  );
+  assert.equal(r1.removedFromLocal, 1);
+  assert.equal(r1.merged.length, 1);
+  assert.equal(r1.merged[0].id, 'anilist::20');
+  assert.equal(r1.toPushToCloud.some((e) => /frieren/i.test(e.title)), false);
+
+  // 2. Numeric animeId-only tombstone with epoch-seconds deletedAt removes matching entry
+  const r2 = reconcileHistoryLists(
+    [narutoOld],
+    [],
+    { tombstones: [{ animeId: 20, deletedAt: Math.floor(delTs / 1000) }] },
+  );
+  assert.equal(r2.removedFromLocal, 1);
+  assert.equal(r2.merged.length, 0);
+
+  // 3. Re-watching after deletion (timestamp > deletedAt) survives and is pushed back up
+  const r3 = reconcileHistoryLists(
+    [{ ...narutoOld, episode: 11, timestamp: newTs }],
+    [],
+    { tombstones: [{ animeId: 20, deletedAt: delTs }] },
+  );
+  assert.equal(r3.removedFromLocal, 0);
+  assert.equal(r3.merged.length, 1);
+  assert.equal(r3.toPushToCloud.length, 1);
+
+  // 4. End-to-end historyClearedAt (ISO timestampValue) removes all local items and persists empty file
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ny-cli-tomb-'));
+  const histPath = path.join(tmpDir, 'history');
+  const progPath = path.join(tmpDir, 'progress');
+  writeHistoryFile([narutoOld], histPath);
+
+  let patchedBody = null;
+  const mockClearFetch = async (url, init = {}) => {
+    const u = String(url);
+    if (u.includes('/api/cli/')) return new Response('{}', { status: 503 });
+    if (u.includes('firestore.googleapis.com') && (!init.method || init.method === 'GET')) {
+      return new Response(
+        JSON.stringify({
+          fields: {
+            history: { arrayValue: { values: [] } },
+            historyClearedAt: { timestampValue: new Date(delTs).toISOString() },
+            historyTombstones: { arrayValue: { values: [] } },
+          },
+        }),
+        { status: 200 },
+      );
+    }
+    if (u.includes('firestore.googleapis.com') && init.method === 'PATCH') {
+      patchedBody = JSON.parse(init.body);
+      return new Response('{}', { status: 200 });
+    }
+    return new Response('', { status: 404 });
+  };
+
+  try {
+    const syncRes = await mergeCloudHistory({
+      auth: { uid: 'uid-tomb', idToken: 'tok', refreshToken: '', username: 'Tester' },
+      fetchImpl: mockClearFetch,
+      apiBases: ['https://www.nyanime.qd.je'],
+      historyPath: histPath,
+      progressPath: progPath,
+      skipOnlineCheck: true,
+    });
+    assert.equal(syncRes.removed, 1);
+    assert.equal(syncRes.pushed, 0);
+    assert.match(syncRes.message, /Removed 1 deleted/i);
+    assert.equal(patchedBody, null, 'Cleared local item must never be pushed back to Firestore');
+    assert.equal(readHistoryFile(histPath).length, 0, 'Empty history must be persisted locally');
+
+    // 5. Re-watching a tombstoned anime removes its tombstone on Firestore PATCH
+    writeHistoryFile([{ ...narutoOld, episode: 12, timestamp: newTs }], histPath);
+    const mockRewatchFetch = async (url, init = {}) => {
+      const u = String(url);
+      if (u.includes('/api/cli/')) return new Response('{}', { status: 503 });
+      if (u.includes('firestore.googleapis.com') && (!init.method || init.method === 'GET')) {
+        return new Response(
+          JSON.stringify({
+            fields: {
+              history: { arrayValue: { values: [] } },
+              historyTombstones: {
+                arrayValue: {
+                  values: [
+                    {
+                      mapValue: {
+                        fields: {
+                          animeId: { integerValue: '20' },
+                          animeSlug: { stringValue: 'anilist::20' },
+                          animeTitle: { stringValue: 'Naruto' },
+                          deletedAt: { integerValue: String(delTs) },
+                        },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (u.includes('firestore.googleapis.com') && init.method === 'PATCH') {
+        patchedBody = JSON.parse(init.body);
+        return new Response('{}', { status: 200 });
+      }
+      return new Response('', { status: 404 });
+    };
+
+    const reRes = await mergeCloudHistory({
+      auth: { uid: 'uid-tomb', idToken: 'tok', refreshToken: '', username: 'Tester' },
+      fetchImpl: mockRewatchFetch,
+      apiBases: ['https://www.nyanime.qd.je'],
+      historyPath: histPath,
+      progressPath: progPath,
+      skipOnlineCheck: true,
+    });
+    assert.equal(reRes.pushed, 1);
+    assert.equal(patchedBody?.fields?.historyTombstones?.arrayValue?.values?.length ?? -1, 0, 'Tombstone must be cleared after newer rewatch');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Windows compatibility: no bare which calls and installers use npm.cmd with fallback chaining', () => {
+  const playerSrc = fs.readFileSync(path.join(ROOT, 'src/services/player.ts'), 'utf8');
+  const cmdSrc = fs.readFileSync(path.join(ROOT, 'bin/lib/commands.mjs'), 'utf8');
+  const doctorSrc = fs.readFileSync(path.join(ROOT, 'doctor.mjs'), 'utf8');
+  const ps1Src = fs.readFileSync(path.join(ROOT, 'install.ps1'), 'utf8');
+  const chocoSrc = fs.readFileSync(path.join(ROOT, 'packaging/chocolatey/tools/chocolateyInstall.ps1'), 'utf8');
+  const chocoUnSrc = fs.readFileSync(path.join(ROOT, 'packaging/chocolatey/tools/chocolateyUninstall.ps1'), 'utf8');
+  const scoopSrc = fs.readFileSync(path.join(ROOT, 'bucket/ny-cli.json'), 'utf8');
+
+  assert.equal(/spawnSync\('which'/.test(playerSrc), false, 'player.ts must use where on Windows');
+  assert.equal(/spawnSync\('which'/.test(cmdSrc), false, 'commands.mjs must use where on Windows');
+  assert.ok(doctorSrc.includes('webtorrent.cmd'), 'doctor.mjs must handle webtorrent.cmd on Windows');
+  assert.ok(ps1Src.includes('npm.cmd'), 'install.ps1 must prefer npm.cmd');
+  assert.ok(ps1Src.includes('Install-WithFallbacks'), 'install.ps1 must chain winget -> choco -> scoop');
+  assert.ok(chocoSrc.includes('Update-SessionEnvironment'), 'chocolateyInstall.ps1 must refresh PATH');
+  assert.ok(chocoSrc.includes('npm.cmd'), 'chocolateyInstall.ps1 must prefer npm.cmd');
+  assert.ok(chocoUnSrc.includes('npm.cmd'), 'chocolateyUninstall.ps1 must prefer npm.cmd');
+  assert.ok(scoopSrc.includes('npm.cmd'), 'bucket/ny-cli.json post_install must prefer npm.cmd');
 });

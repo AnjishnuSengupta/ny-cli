@@ -6,7 +6,7 @@
 
 <br/>
 
-[![Version](https://img.shields.io/badge/v8.3.1-a855f7?style=flat-square&label=release)](https://github.com/AnjishnuSengupta/ny-cli/releases)
+[![Version](https://img.shields.io/badge/v8.3.2-a855f7?style=flat-square&label=release)](https://github.com/AnjishnuSengupta/ny-cli/releases)
 [![npm](https://img.shields.io/npm/v/@anjishnusengupta/ny-cli?style=flat-square&color=22c55e&label=npm)](https://www.npmjs.com/package/@anjishnusengupta/ny-cli)
 [![Node](https://img.shields.io/badge/node-%3E%3D22.0.0-339933?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org)
 [![License](https://img.shields.io/badge/MIT-3b82f6?style=flat-square&label=license)](LICENSE)
@@ -57,13 +57,20 @@
 
 ---
 
-## What's New in v8.3.1
+## What's New in v8.3.2
 
-- **Fixed Wrong-Episode Playback on Unreleased/Clamped Episodes (`PSYREN`)**: `providers/miruro.mjs` now verifies `episodeNumber === requestedEp` instead of accepting Miruro's silent fallback to the latest aired episode, and caps Miruro to the top 2 distinct servers.
-- **Fixed Provider Switching & Display Names**: `providers/index.mjs` now interleaves candidates round-robin by distinct `provider` (with dedicated direct providers prioritized over aggregator mirrors so `anikoto`/`megaplay` are not swallowed during deduplication), `src/services/player.ts` includes server names, and `PlayingScreen.tsx` displays the exact next provider name on the switch control with stale-callback protection (`switchGenRef`).
+- **Continue Watching Deletion Sync (`historyTombstones` & `historyClearedAt`)**: `bin/lib/cloud-sync.mjs` now fetches and respects cloud deletion tombstones (90-day TTL, max 100 entries) and `historyClearedAt` across both API and Firestore REST fallback—handling epoch ms, epoch seconds, and ISO `timestampValue` strings—so items deleted or cleared on the website are removed locally, filtered out of stale API responses, and never resurrected. Re-watching a deleted title with a newer timestamp clears its tombstone on sync. Removed the deprecated `nyanime.qzz.io` mirror.
+- **Windows Installer & Runtime Fixes**: Hardened `install.ps1` with full `winget -> choco -> scoop` fallbacks for Node.js, `mpv`, and `ffmpeg`, explicit `npm.cmd` invocation (avoiding PowerShell `ExecutionPolicy` blocks on `npm.ps1`), safe semver comparison, null-safe `npm prefix -g` handling, accurate local `package.json` detection, and UTF-8 console setup with clean ASCII status tags. Fixed Windows command lookup (`where` instead of `which`) in `src/services/player.ts` and `bin/lib/commands.mjs`, and `.cmd` lookup in `doctor.mjs`. Hardened Chocolatey scripts (`Update-SessionEnvironment`, `npm.cmd`, NuGet `[22.0.0,)` range) and Scoop `post_install`.
+- **Reliable Packaging Auto-Updates**: Updated `.github/workflows/release.yml` so both Scoop (`bucket/ny-cli.json`) and Homebrew (`AnjishnuSengupta/homebrew-tap`) update directly from the verified GitHub Release tarball built on every `v*` tag push (eliminating lag behind manual `npm publish`), plus optional `workflow_dispatch` version override. Extended `scripts/sync-version.js` and `scripts/check-versions.mjs` to lock all packaging manifests and badges together.
 
 <details>
-<summary><b>Previous Releases (v8.3.0 · v8.2.0 · v8.1.0 · v8.0.2 · v8.0.1 · v8.0.0)</b></summary>
+<summary><b>Previous Releases (v8.3.1 · v8.3.0 · v8.2.0 · v8.1.0 · v8.0.2 · v8.0.1 · v8.0.0)</b></summary>
+
+<br/>
+
+### v8.3.1
+- **Fixed Wrong-Episode Playback on Unreleased/Clamped Episodes (`PSYREN`)**: `providers/miruro.mjs` now verifies `episodeNumber === requestedEp` instead of accepting Miruro's silent fallback to the latest aired episode, and caps Miruro to the top 2 distinct servers.
+- **Fixed Provider Switching & Display Names**: `providers/index.mjs` now interleaves candidates round-robin by distinct `provider` (with dedicated direct providers prioritized over aggregator mirrors so `anikoto`/`megaplay` are not swallowed during deduplication), `src/services/player.ts` includes server names, and `PlayingScreen.tsx` displays the exact next provider name on the switch control with stale-callback protection (`switchGenRef`).
 
 <br/>
 
@@ -253,27 +260,37 @@ npx @anjishnusengupta/ny-cli
 
 ### Windows (PowerShell)
 
-#### Scoop (Hosted Directly in This Repo)
+> **Important:** Do **not** paste the Linux `curl ... | sh` command into PowerShell or Command Prompt. Also, `ny-cli` is not yet published on the upstream Microsoft `winget-pkgs` or `community.chocolatey.org` repositories, so direct `winget install ny-cli` and `choco install ny-cli` are not available yet. Use one of the verified methods below:
+
+| Method | Status | Command |
+| :--- | :--- | :--- |
+| **Scoop** (in-repo bucket) | Available now | `scoop bucket add nyanime https://github.com/AnjishnuSengupta/ny-cli` then `scoop install nyanime/ny-cli` |
+| **PowerShell installer** (`winget -> choco -> scoop` deps) | Available now | `irm https://raw.githubusercontent.com/AnjishnuSengupta/ny-cli/main/install.ps1 \| iex` |
+| **Manual (`winget` deps + `npm`)** | Available now | `winget install OpenJS.NodeJS.LTS shinchiro.mpv Gyan.FFmpeg` then `npm install -g @anjishnusengupta/ny-cli` |
+| **Chocolatey** (`packaging/chocolatey/`) | Scaffold only | Not yet published to `community.chocolatey.org` |
+| **WinGet** (`ny-cli` manifest) | Not yet submitted | Requires a PR to `microsoft/winget-pkgs` |
+
+#### Scoop (Recommended on Windows)
 
 ```powershell
 scoop bucket add nyanime https://github.com/AnjishnuSengupta/ny-cli
 scoop install nyanime/ny-cli
 ```
 
-#### Universal Installer (winget, with choco/scoop fallbacks)
+#### Universal PowerShell Installer
 
 ```powershell
 irm https://raw.githubusercontent.com/AnjishnuSengupta/ny-cli/main/install.ps1 | iex
 ```
 
-Or install manually with `winget` + `npm`:
+#### Manual Install with `winget` Dependencies + `npm`
 
 ```cmd
-winget install shinchiro.mpv Gyan.FFmpeg
+winget install OpenJS.NodeJS.LTS shinchiro.mpv Gyan.FFmpeg
 npm install -g @anjishnusengupta/ny-cli
 ```
 
-*`install.ps1` uses `ny-cli.cmd` when running diagnostics so PowerShell `ExecutionPolicy` never blocks `.ps1` shims.*
+*`install.ps1`, Scoop `post_install`, and Chocolatey scripts all invoke `npm.cmd` and `ny-cli.cmd` so Windows PowerShell `ExecutionPolicy` never blocks `.ps1` shims.*
 
 ### Watch With Friends (Syncplay)
 
@@ -305,8 +322,8 @@ Install Syncplay if not present:
 | **Arch / Manjaro / EndeavourOS** | AUR (`yay` / `paru`) | Auto-updated via `aur-publish.yml` (tracked by Repology) |
 | **Fedora / Nobara / RHEL / Alma / Rocky / CentOS / AL2023** | COPR (`onepunchman/ny-cli`) | Auto-rebuilt via GitHub webhook (14 chroots, `x86_64` + `aarch64`) |
 | **Debian / Ubuntu / Mint / Pop!\_OS** | APT (`gh-pages`) | Auto-updated via `publish-apt-repo` on every `v*` tag |
-| **macOS & Linuxbrew** | `AnjishnuSengupta/homebrew-tap` | Auto-updated via `update-homebrew-tap` on every `v*` tag |
-| **Windows (Scoop)** | `bucket/ny-cli.json` on `main` | Auto-updated via `update-scoop-manifest` on every `v*` tag |
+| **macOS & Linuxbrew** | `AnjishnuSengupta/homebrew-tap` | Auto-updated from verified GitHub Release tarball on every `v*` tag |
+| **Windows (Scoop)** | `bucket/ny-cli.json` on `main` | Auto-updated from verified GitHub Release tarball on every `v*` tag |
 | **Nix / NixOS** | `flake.nix` on `main` | Version synced; hash checked via `nix-check.yml` |
 | **npm / npx** | `@anjishnusengupta/ny-cli` | Run `ny-cli update` or `npm install -g @anjishnusengupta/ny-cli@latest` |
 
