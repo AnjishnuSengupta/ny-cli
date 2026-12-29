@@ -14,7 +14,7 @@
     },
     "url": "https://github.com/AnjishnuSengupta/ny-cli/releases/download/v8.3.2/anjishnusengupta-ny-cli-8.3.2.tgz",
     "extract_dir": "package",
-    "hash": "af0415b7ee942680757783f746978556a2330576cfa998a6465df7e01150fb48",
+    "hash": "782290a37f6aecc97fca2d8136c525fe3e26b3e70b56157b8788578637701277",
     "post_install": [
         "Push-Location \"$dir\"",
         "$npmBin = (Get-Command npm.cmd -ErrorAction SilentlyContinue).Source; if (-not $npmBin) { $npmBin = 'npm' }",
