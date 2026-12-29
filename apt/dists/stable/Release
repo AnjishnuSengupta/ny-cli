@@ -4,11 +4,11 @@ Suite: stable
 Codename: stable
 Architectures: all
 Components: main
-Date: Sun, 27 Dec 2026 16:15:08 UTC
+Date: Tue, 29 Dec 2026 22:35:07 UTC
 Description: APT repository for ny-cli
 MD5Sum:
- 2f6b5ea176e17fbe93b00e72bb77056a 2556 main/binary-all/Packages
- 7c1e6619a43ad6d7bf6c3e9f07e77d7e 836 main/binary-all/Packages.gz
+ 548d842d20cf9fc3dc151d801310c91b 3408 main/binary-all/Packages
+ 9e69ac4b01e36038a022cca0cd24bd20 947 main/binary-all/Packages.gz
 SHA256:
- 57ea25c82cab872ca3b3d16729df32970ec8e6533f2308836b871d35c302cbfc 2556 main/binary-all/Packages
- 743a2771f1da5c7ff23f70ad5adc2247ccca190e98a6238fbbff714e96e0a472 836 main/binary-all/Packages.gz
+ 5747f8c827dc42eb4e02fd19704544f39868304e85a6821e524c3954323d4b6f 3408 main/binary-all/Packages
+ bfc79a20cbba3311da55803d1f0aa9c2e0ff8cbe770b9b067dc02310c939f5e6 947 main/binary-all/Packages.gz

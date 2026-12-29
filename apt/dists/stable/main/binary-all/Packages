@@ -64,3 +64,25 @@ Description: Beautiful terminal anime streaming client with artwork and cloud sy
  cloud sync to www.nyanime.qd.je, animated gradients, ripple effects, and support
  for mpv and VLC video players.
 
+Package: ny-cli
+Version: 8.3.2-1
+Architecture: all
+Maintainer: Anjishnu Sengupta <itsaemail@duck.com>
+Installed-Size: 57997
+Depends: nodejs (>= 22.0.0)
+Recommends: mpv, chafa
+Suggests: vlc
+Filename: pool/main/ny-cli_8.3.2-1_all.deb
+Size: 13164578
+MD5sum: ccd830d3d6c6644433caa470066e4a16
+SHA1: 3a3ce75e64671d884e5129a1db127f640f413e18
+SHA256: 1b02730e749f1526652ba2a30fb6a4b2de8326bdae3ce1b7649d13252e21c8ae
+Section: video
+Priority: optional
+Homepage: https://github.com/AnjishnuSengupta/ny-cli
+Description: Beautiful terminal anime streaming client with artwork and cloud sync
+ NY-CLI is a React/Ink terminal anime streaming client featuring anime artwork
+ display via Jikan API, watch progress tracking with mpv IPC, 97% auto-advance,
+ cloud sync to www.nyanime.qd.je, animated gradients, ripple effects, and support
+ for mpv and VLC video players.
+
